@@ -1,5 +1,7 @@
 import asyncio, json, os, time, urllib.request, urllib.error
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import (
+    Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo,
+)
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes,
@@ -10,7 +12,14 @@ import db as DB
 TOKEN = os.getenv("BOT_TOKEN", "YOUR_TOKEN")
 OWNER = int(os.getenv("OWNER_ID", "0"))
 GH_TOKEN = os.getenv("GH_TOKEN", "")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "")  # optional mini app URL
 _state = {}
+
+# ================= BRANDING =================
+BRAND = "AKATSUKI BOT HOSTING"
+CREATOR = "Pramod Chauhan"
+LINE = "━━━━━━━━━━━━━━━━━━━━━━━━━━"
+THIN = "──────────────────────────"
 
 
 def is_owner(uid): return uid == OWNER or uid == DB.load().get("owner")
@@ -20,34 +29,57 @@ def is_admin(uid):
     return is_owner(uid) or uid in d.get("admins", [])
 
 
-# ---------------- Premium UI helpers ----------------
-
-LINE = "━━━━━━━━━━━━━━━━━━━━━━━━"
-THIN = "────────────────────────"
-
-
 def header(title: str):
     return (
-        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
-        f"┃  ⚡ <b>{title}</b>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯"
+        "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
+        f"┃  ⚡ <b>{BRAND}</b>\n"
+        f"┃  ── {title}\n"
+        "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯"
     )
 
 
-def welcome_text(u):
+def footer():
+    return f"\n\n{THIN}\n🛡️ <i>Managed by {CREATOR}</i>"
+
+
+def welcome_text(u, jobs_count):
     return (
-        "╭━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
-        "┃   🤖 <b>GH BOT HOSTER</b>\n"
+        "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
+        f"┃   🩸 <b>{BRAND}</b>\n"
         "┃   <i>Premium Cloud Hosting</i>\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
-        f"👋 <b>Welcome!</b>\n\n"
+        "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
+        f"👋 <b>Welcome, Pramod!</b>\n\n"
         f"💰 <b>Credits:</b> <code>{u['credits']}</code>\n"
-        f"🤖 <b>Your Bots:</b> <code>{len(DB.get_jobs(DB.load(), 0)) if False else 0}</code>\n"
-        f"⚡ <b>Status:</b> 🟢 Online\n\n"
-        f"{THIN}\n"
-        "✨ <i>Host your Telegram bots 24/7 — free!</i>\n"
-        "🚀 <i>Powered by GitHub Actions</i>"
+        f"🤖 <b>Your Bots:</b> <code>{jobs_count}</code>\n"
+        f"⚡ <b>Status:</b> 🟢 <i>Online</i>\n\n"
+        f"{LINE}\n"
+        "✨ <i>Host your Telegram bots 24/7</i>\n"
+        "🚀 <i>Fast • Secure • Reliable</i>"
+        + footer()
     )
+
+
+async def check_force_join(ctx, uid):
+    """returns list of channels not joined"""
+    d = DB.load()
+    not_joined = []
+    for ch in d.get("channels", []):
+        try:
+            m = await ctx.bot.get_chat_member(ch, uid)
+            if m.status not in ("member", "administrator", "creator"):
+                not_joined.append(ch)
+        except Exception:
+            not_joined.append(ch)
+    return not_joined
+
+
+def force_join_kb(not_joined):
+    rows = []
+    for ch in not_joined:
+        link = f"https://t.me/{ch.lstrip('@')}"
+        rows.append([InlineKeyboardButton(f"📢 Join {ch}", url=link)])
+    rows.append([InlineKeyboardButton("✅ Joined", callback_data="check_join")])
+    return InlineKeyboardMarkup(rows)
 
 
 def menu_kb(uid):
@@ -57,6 +89,8 @@ def menu_kb(uid):
          InlineKeyboardButton("📊  Stats", callback_data="stats")],
         [InlineKeyboardButton("🛟  Help", callback_data="help")],
     ]
+    if WEBAPP_URL:
+        rows.insert(0, [InlineKeyboardButton("🩸 Open Mini App", web_app=WebAppInfo(url=WEBAPP_URL))])
     if is_admin(uid):
         rows.append([InlineKeyboardButton("🛡️  Admin Panel", callback_data="admin")])
     return InlineKeyboardMarkup(rows)
@@ -70,9 +104,10 @@ def admin_kb(uid):
          InlineKeyboardButton("💸  Remove Credits", callback_data="adm_remcr")],
         [InlineKeyboardButton("⚙️  Template Repo", callback_data="adm_tpl")],
         [InlineKeyboardButton("🎯  Pricing", callback_data="adm_pricing")],
+        [InlineKeyboardButton("📢  Force Channels", callback_data="adm_channels")],
+        [InlineKeyboardButton("👑  Manage Admins", callback_data="adm_admins")],
+        [InlineKeyboardButton("📣  Broadcast", callback_data="adm_broadcast")],
     ]
-    if is_owner(uid):
-        rows.append([InlineKeyboardButton("👑  Admins", callback_data="adm_admins")])
     rows.append([InlineKeyboardButton("◀️  Back", callback_data="menu")])
     return InlineKeyboardMarkup(rows)
 
@@ -86,7 +121,7 @@ def job_kb(jid):
     ])
 
 
-# ---------------- Handlers ----------------
+# ================= HANDLERS =================
 
 async def start(update: Update, ctx):
     uid = update.effective_user.id
@@ -96,10 +131,20 @@ async def start(update: Update, ctx):
         DB.save(d)
     u = DB.ensure_user(d, uid)
     _state.pop(uid, None)
+
+    not_joined = await check_force_join(ctx, uid)
+    if not_joined:
+        await update.message.reply_text(
+            header("FORCE JOIN") +
+            "\n\n🔒 <b>Pehle in channels ko join karo:</b>",
+            parse_mode="HTML", reply_markup=force_join_kb(not_joined),
+        )
+        return
+
+    jobs = DB.get_jobs(d, uid)
     await update.message.reply_text(
-        welcome_text(u),
-        parse_mode="HTML",
-        reply_markup=menu_kb(uid),
+        welcome_text(u, len(jobs)),
+        parse_mode="HTML", reply_markup=menu_kb(uid),
     )
 
 
@@ -111,12 +156,24 @@ async def cb(update: Update, ctx):
     u = DB.ensure_user(d, uid)
     data = q.data
 
+    if data == "check_join":
+        not_joined = await check_force_join(ctx, uid)
+        if not_joined:
+            await q.edit_message_text(
+                header("JOIN PENDING") + "\n\n⚠️ Abhi bhi join nahi kiya:",
+                parse_mode="HTML", reply_markup=force_join_kb(not_joined),
+            )
+            return
+        jobs = DB.get_jobs(d, uid)
+        await q.edit_message_text(welcome_text(u, len(jobs)),
+                                  parse_mode="HTML", reply_markup=menu_kb(uid))
+        return
+
     if data == "menu":
         _state.pop(uid, None)
-        await q.edit_message_text(
-            welcome_text(u),
-            parse_mode="HTML", reply_markup=menu_kb(uid),
-        )
+        jobs = DB.get_jobs(d, uid)
+        await q.edit_message_text(welcome_text(u, len(jobs)),
+                                  parse_mode="HTML", reply_markup=menu_kb(uid))
 
     elif data == "host_new":
         cost = d["pricing"]["host_cost"]
@@ -124,8 +181,7 @@ async def cb(update: Update, ctx):
             await q.edit_message_text(
                 header("CREDITS KAM HAIN") +
                 f"\n\n❌ Aapke paas sirf <b>{u['credits']}</b> credits hain.\n"
-                f"💎 Chahiye: <b>{cost}</b> credits\n\n"
-                f"<i>Admin se credits add karwao.</i>",
+                f"💎 Chahiye: <b>{cost}</b> credits" + footer(),
                 parse_mode="HTML", reply_markup=menu_kb(uid),
             )
             return
@@ -133,10 +189,10 @@ async def cb(update: Update, ctx):
         await q.edit_message_text(
             header("HOST NEW BOT") +
             f"\n\n💸 <b>Cost:</b> {cost} credits\n\n"
-            "📤 Apne bot ka <b>GitHub repo URL</b> bhejo (public):\n"
+            "📤 Apne bot ka <b>GitHub repo URL</b> bhejo:\n"
             "<code>https://github.com/username/myrepo</code>\n\n"
-            f"{THIN}\n"
-            "📁 Repo me <code>main.py</code> hona chahiye.",
+            f"{THIN}\n📁 Repo me <code>main.py</code> hona chahiye."
+            + footer(),
             parse_mode="HTML",
         )
 
@@ -146,15 +202,13 @@ async def cb(update: Update, ctx):
             await q.edit_message_text(
                 header("MY BOTS") +
                 "\n\n🤖 <i>Abhi koi bot host nahi kiya.</i>\n\n"
-                "➕ <b>Host New Bot</b> se shuru karo!",
+                "➕ <b>Host New Bot</b> se shuru karo!" + footer(),
                 parse_mode="HTML", reply_markup=menu_kb(uid),
             )
             return
-        lines = []
-        for jid, j in jobs.items():
-            lines.append(f"🟢  <code>{jid}</code>\n    ┗ {j['repo']}")
+        lines = [f"🟢 <code>{jid}</code>\n    ┗ {j['repo']}" for jid, j in jobs.items()]
         await q.edit_message_text(
-            header("MY BOTS") + "\n\n" + "\n\n".join(lines),
+            header("MY BOTS") + "\n\n" + "\n\n".join(lines) + footer(),
             parse_mode="HTML", reply_markup=menu_kb(uid),
         )
 
@@ -163,7 +217,7 @@ async def cb(update: Update, ctx):
             header("STATS") +
             f"\n\n👥 <b>Users:</b> {len(d['users'])}\n"
             f"🤖 <b>Jobs:</b> {len(d['jobs'])}\n"
-            f"⚡ <b>Status:</b> 🟢 Online",
+            f"⚡ <b>Status:</b> 🟢 Online" + footer(),
             parse_mode="HTML", reply_markup=menu_kb(uid),
         )
 
@@ -173,10 +227,10 @@ async def cb(update: Update, ctx):
             "\n\n"
             "1️⃣ Admin se <b>credits</b> lo\n"
             "2️⃣ <b>Host New Bot</b> → GitHub repo URL bhejo\n"
-            "3️⃣ Bot GitHub Actions pe <b>free</b> chalega\n"
+            "3️⃣ Bot cloud pe <b>24/7</b> chalega\n"
             "4️⃣ <b>My Bots</b> se re-run / status dekho\n\n"
-            f"{THIN}\n"
-            "📁 Repo me <code>main.py</code> hona chahiye.",
+            f"{THIN}\n📁 Repo me <code>main.py</code> hona chahiye."
+            + footer(),
             parse_mode="HTML", reply_markup=menu_kb(uid),
         )
 
@@ -184,25 +238,25 @@ async def cb(update: Update, ctx):
         if not is_admin(uid): return
         await q.edit_message_text(
             header("ADMIN PANEL") +
-            "\n\n🛡️ Yahan se sab control karo.",
+            "\n\n🛡️ Sab kuch yahan se control karo." + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
     elif data == "adm_users":
         if not is_admin(uid): return
-        lines = [f"👤  <code>{k}</code> — {v.get('credits',0)} cr — {len(DB.get_jobs(d, int(k)))} jobs"
+        lines = [f"👤 <code>{k}</code> — {v.get('credits',0)} cr — {len(DB.get_jobs(d, int(k)))} bots"
                  for k, v in list(d["users"].items())[:50]]
         await q.edit_message_text(
-            header("USERS") + "\n\n" + ("\n".join(lines) or "Koi user nahi"),
+            header("USERS") + "\n\n" + ("\n".join(lines) or "Koi user nahi") + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
     elif data == "adm_jobs":
         if not is_admin(uid): return
-        lines = [f"🤖  <code>{jid}</code> — {j['repo']} (owner {j['owner']})"
+        lines = [f"🤖 <code>{jid}</code> — {j['repo']} (owner {j['owner']})"
                  for jid, j in list(d["jobs"].items())[:50]]
         await q.edit_message_text(
-            header("ALL JOBS") + "\n\n" + ("\n".join(lines) or "Koi job nahi"),
+            header("ALL JOBS") + "\n\n" + ("\n".join(lines) or "Koi job nahi") + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
@@ -212,7 +266,7 @@ async def cb(update: Update, ctx):
         await q.edit_message_text(
             header("ADD CREDITS") +
             "\n\nFormat: <code>user_id amount</code>\n"
-            "Example: <code>8132012927 100</code>",
+            "Example: <code>8132012927 100</code>" + footer(),
             parse_mode="HTML",
         )
 
@@ -221,7 +275,7 @@ async def cb(update: Update, ctx):
         _state[uid] = {"await": "rem_credits"}
         await q.edit_message_text(
             header("REMOVE CREDITS") +
-            "\n\nFormat: <code>user_id amount</code>",
+            "\n\nFormat: <code>user_id amount</code>" + footer(),
             parse_mode="HTML",
         )
 
@@ -230,8 +284,8 @@ async def cb(update: Update, ctx):
         _state[uid] = {"await": "tpl_repo"}
         await q.edit_message_text(
             header("TEMPLATE REPO") +
-            f"\n\nCurrent:\n<code>{d.get('template_repo','') or 'Not set'}</code>\n\n"
-            "Naya format bhejo:\n<code>username/repo-name</code>",
+            f"\n\nCurrent: <code>{d.get('template_repo','') or 'Not set'}</code>\n\n"
+            "Naya format: <code>username/repo-name</code>" + footer(),
             parse_mode="HTML",
         )
 
@@ -240,7 +294,7 @@ async def cb(update: Update, ctx):
         p = d["pricing"]
         await q.edit_message_text(
             header("PRICING") +
-            f"\n\n💵 Host Cost: <b>{p['host_cost']}</b> credits",
+            f"\n\n💵 Host Cost: <b>{p['host_cost']}</b> credits" + footer(),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("💵  Host Cost", callback_data="adm_price_host_cost")],
@@ -257,15 +311,35 @@ async def cb(update: Update, ctx):
             parse_mode="HTML",
         )
 
+    elif data == "adm_channels":
+        if not is_admin(uid): return
+        chs = d.get("channels", [])
+        txt = "\n".join(f"📢 <code>{c}</code>" for c in chs) if chs else "<i>Koi channel nahi</i>"
+        await q.edit_message_text(
+            header("FORCE CHANNELS") + f"\n\n{txt}\n\n{THIN}\n"
+            "Add: <code>add @channel</code>\nRemove: <code>rem @channel</code>" + footer(),
+            parse_mode="HTML", reply_markup=admin_kb(uid),
+        )
+        _state[uid] = {"await": "channels"}
+
     elif data == "adm_admins":
         if not is_owner(uid): return
         _state[uid] = {"await": "admins"}
         admins = d.get("admins", [])
         txt = "\n".join(f"👑 <code>{a}</code>" for a in admins) if admins else "Koi nahi"
         await q.edit_message_text(
-            header("ADMINS") + f"\n\n{txt}\n\n{THIN}\n"
-            "<code>add 123456</code> ya <code>rem 123456</code>",
+            header("MANAGE ADMINS") + f"\n\n{txt}\n\n{THIN}\n"
+            "<code>add 123456</code> ya <code>rem 123456</code>" + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
+        )
+
+    elif data == "adm_broadcast":
+        if not is_admin(uid): return
+        _state[uid] = {"await": "broadcast"}
+        await q.edit_message_text(
+            header("BROADCAST") +
+            "\n\n📣 Sab users ko message bhejo.\nApna message likho:" + footer(),
+            parse_mode="HTML",
         )
 
     elif data.startswith("j"):
@@ -278,13 +352,13 @@ async def cb(update: Update, ctx):
         if action == "jrun":
             msg = await trigger_workflow(job)
             await q.edit_message_text(
-                header("RUN BOT") + f"\n\n▶️ {msg}",
+                header("RUN BOT") + f"\n\n▶️ {msg}" + footer(),
                 parse_mode="HTML", reply_markup=job_kb(jid),
             )
         elif action == "jstatus":
             msg = await get_run_status(job)
             await q.edit_message_text(
-                header("STATUS") + f"\n\n📊 {msg}",
+                header("STATUS") + f"\n\n📊 {msg}" + footer(),
                 parse_mode="HTML", reply_markup=job_kb(jid),
             )
         elif action == "jdel":
@@ -292,15 +366,17 @@ async def cb(update: Update, ctx):
             d["jobs"].pop(jid, None)
             DB.save(d)
             await q.edit_message_text(
-                header("DELETED") + "\n\n🗑 Bot delete ho gaya.",
+                header("DELETED") + "\n\n🗑 Bot delete ho gaya." + footer(),
                 parse_mode="HTML", reply_markup=menu_kb(uid),
             )
 
 
+# ================= GITHUB API (internal) =================
+
 def _github_api(url, method="GET", data=None, token=None):
     req = urllib.request.Request(url, method=method)
     req.add_header("Accept", "application/vnd.github+json")
-    req.add_header("User-Agent", "gh-bot-hoster")
+    req.add_header("User-Agent", "akatsuki-hoster")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     if data is not None:
@@ -321,9 +397,8 @@ async def trigger_workflow(job):
     d = DB.load()
     tpl = d.get("template_repo", "")
     if not tpl or "/" not in tpl:
-        return "Template repo set nahi hai!"
+        return "Setup incomplete — admin se contact karo."
     owner, repo = tpl.split("/", 1)
-    gh_token = GH_TOKEN
     url = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/run-bot.yml/dispatches"
     data = {
         "ref": "main",
@@ -332,26 +407,27 @@ async def trigger_workflow(job):
             "repo_url": job["repo"],
         },
     }
-    st, res = _github_api(url, "POST", data, gh_token)
+    st, res = _github_api(url, "POST", data, GH_TOKEN)
     if st in (204, 200):
-        return "Workflow triggered ✅ (GitHub Actions pe chalega)"
-    return f"Trigger fail: {st} {res}"
+        return "Bot deploy ho gaya ✅ (cloud pe chal raha hai)"
+    return f"Deploy fail: {st}"
 
 
 async def get_run_status(job):
     d = DB.load()
     tpl = d.get("template_repo", "")
     if not tpl or "/" not in tpl:
-        return "Template repo set nahi."
+        return "Setup incomplete."
     owner, repo = tpl.split("/", 1)
-    gh_token = GH_TOKEN
     url = f"https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=1"
-    st, res = _github_api(url, "GET", None, gh_token)
+    st, res = _github_api(url, "GET", None, GH_TOKEN)
     if st == 200 and res.get("workflow_runs"):
         r = res["workflow_runs"][0]
-        return f"Last run: {r.get('status')} / {r.get('conclusion')}"
-    return f"Status fetch fail: {st}"
+        return f"Status: {r.get('status')} / {r.get('conclusion')}"
+    return f"Status fail: {st}"
 
+
+# ================= MESSAGE HANDLER =================
 
 async def on_msg(update: Update, ctx):
     uid = update.effective_user.id
@@ -379,7 +455,7 @@ async def on_msg(update: Update, ctx):
             header("BOT HOSTED") +
             f"\n\n✅ ID: <code>{jid}</code>\n"
             f"💸 -{cost} credits\n"
-            f"💰 Balance: <b>{u['credits']}</b>",
+            f"💰 Balance: <b>{u['credits']}</b>" + footer(),
             parse_mode="HTML", reply_markup=job_kb(jid),
         )
         msg = await trigger_workflow(d["jobs"][jid])
@@ -391,7 +467,7 @@ async def on_msg(update: Update, ctx):
             await update.message.reply_text("Format: username/repo-name"); return
         d = DB.load(); d["template_repo"] = val; DB.save(d); _state.pop(uid, None)
         await update.message.reply_text(
-            header("TEMPLATE SET") + f"\n\n✅ <code>{val}</code>",
+            header("TEMPLATE SET") + f"\n\n✅ <code>{val}</code>" + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
@@ -403,7 +479,7 @@ async def on_msg(update: Update, ctx):
         _state.pop(uid, None)
         await update.message.reply_text(
             header("CREDITS ADDED") +
-            f"\n\n✅ +{amt} credits\n👤 User: <code>{tid}</code>\n💰 New: <b>{u2['credits']}</b>",
+            f"\n\n✅ +{amt}\n👤 User: <code>{tid}</code>\n💰 New: <b>{u2['credits']}</b>" + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
@@ -416,7 +492,7 @@ async def on_msg(update: Update, ctx):
         _state.pop(uid, None)
         await update.message.reply_text(
             header("CREDITS REMOVED") +
-            f"\n\n💸 -{amt} credits\n👤 User: <code>{tid}</code>\n💰 New: <b>{u2['credits']}</b>",
+            f"\n\n💸 -{amt}\n👤 User: <code>{tid}</code>\n💰 New: <b>{u2['credits']}</b>" + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid),
         )
 
@@ -427,9 +503,26 @@ async def on_msg(update: Update, ctx):
         key = aw.replace("price_", "")
         d = DB.load(); d["pricing"][key] = val; DB.save(d); _state.pop(uid, None)
         await update.message.reply_text(
-            header("PRICE UPDATED") + f"\n\n✅ <b>{key}</b> = <b>{val}</b>",
+            header("PRICE UPDATED") + f"\n\n✅ <b>{key}</b> = <b>{val}</b>" + footer(),
             parse_mode="HTML",
         )
+
+    elif aw == "channels":
+        try:
+            parts = text.split()
+            if parts[0] == "add":
+                ch = parts[1] if parts[1].startswith("@") else "@" + parts[1]
+                d = DB.load()
+                if ch not in d["channels"]: d["channels"].append(ch); DB.save(d)
+                await update.message.reply_text(f"✅ Channel added: {ch}")
+            elif parts[0] == "rem":
+                ch = parts[1] if parts[1].startswith("@") else "@" + parts[1]
+                d = DB.load()
+                if ch in d["channels"]: d["channels"].remove(ch); DB.save(d)
+                await update.message.reply_text(f"✅ Channel removed: {ch}")
+        except Exception:
+            await update.message.reply_text("Format: add @channel / rem @channel")
+        _state.pop(uid, None)
 
     elif aw == "admins":
         try:
@@ -445,6 +538,21 @@ async def on_msg(update: Update, ctx):
         except Exception:
             await update.message.reply_text("Format: add 123456 / rem 123456")
         _state.pop(uid, None)
+
+    elif aw == "broadcast":
+        _state.pop(uid, None)
+        d = DB.load()
+        sent = 0
+        for uid_s in d["users"].keys():
+            try:
+                await ctx.bot.send_message(int(uid_s), text, parse_mode="HTML")
+                sent += 1
+            except Exception:
+                pass
+        await update.message.reply_text(
+            header("BROADCAST DONE") + f"\n\n📣 Sent to <b>{sent}</b> users." + footer(),
+            parse_mode="HTML", reply_markup=admin_kb(uid),
+        )
 
 
 def main():
