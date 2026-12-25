@@ -162,7 +162,6 @@
   .row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .row .btn{ margin-bottom:0; }
 
-  /* error toast */
   .toast{
     position:fixed; left:50%; bottom:30px; transform:translateX(-50%) translateY(20px);
     background:linear-gradient(135deg,#dc2626,#7f1d1d);
@@ -186,17 +185,14 @@
 </head>
 <body>
 
-  <!-- LOADER -->
   <div id="loader">
     <div class="poster-wrap">
-      <img src="akatsuki.jpg" alt="Akatsuki Bot Hosting"
-           onerror="this.style.display='none';this.parentElement.innerHTML='<div style=&quot;font-size:80px;text-align:center;padding-top:130px&quot;>🩸</div>';">
+      <img src="akatsuki.png" alt="Akatsuki Bot Hosting">
     </div>
     <div class="loader-bar"><span></span></div>
     <div class="loader-sub">ᴘʀᴇᴘᴀʀɪɴɢ ʏᴏᴜʀ ᴠᴀᴜʟᴛ...</div>
   </div>
 
-  <!-- MAIN APP -->
   <div class="app" id="app">
     <div class="topbar">
       <div class="pfp" id="pfp">U</div>
@@ -250,7 +246,6 @@
   tg.setHeaderColor('#040406');
   tg.setBackgroundColor('#040406');
 
-  // user info
   const user = tg.initDataUnsafe?.user;
   if (user) {
     const name = user.first_name || user.username || "User";
@@ -264,13 +259,11 @@
     }
   }
 
-  // hide loader
   setTimeout(() => {
     document.getElementById("loader").classList.add("hide");
     document.getElementById("app").classList.add("show");
   }, 2600);
 
-  // embers
   function spawnEmber(){
     const e = document.createElement("div");
     e.className = "ember";
@@ -283,7 +276,6 @@
   setInterval(spawnEmber, 350);
   for (let i = 0; i < 8; i++) setTimeout(spawnEmber, i * 200);
 
-  // error toast helper
   function toast(msg){
     const t = document.getElementById("toast");
     t.textContent = msg;
