@@ -1,0 +1,36 @@
+name: Run User Bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      bot_name:
+        description: "Bot name"
+        required: true
+      repo_url:
+        description: "User bot repo URL"
+        required: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Clone user bot
+        run: git clone ${{ inputs.repo_url }} userbot
+
+      - name: Install deps
+        run: |
+          cd userbot
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Run bot
+        run: |
+          cd userbot
+          ENTRY=$(ls main.py bot.py app.py 2>/dev/null | head -n1)
+          if [ -z "$ENTRY" ]; then echo "main.py not found"; exit 1; fi
+          python $ENTRY
