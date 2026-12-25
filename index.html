@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AKATSUKI BOT HOSTING</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  :root{
+    --red:#ff1e1e; --darkred:#7f1d1d; --bg:#040406;
+    --glass:rgba(255,255,255,0.05); --border:rgba(255,255,255,0.10);
+  }
+  html, body{ height:100%; background:var(--bg); color:#f1f5f9;
+    font-family:'Segoe UI',-apple-system,sans-serif; overflow-x:hidden; }
+  body{
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(255,30,30,.25), transparent 45%),
+      radial-gradient(circle at 85% 100%, rgba(127,29,29,.25), transparent 45%);
+    min-height:100vh;
+  }
+
+  #loader{
+    position:fixed; inset:0; z-index:9999; background:#030305;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    overflow:hidden; transition:opacity .7s ease, visibility .7s ease;
+  }
+  #loader.hide{ opacity:0; visibility:hidden; pointer-events:none; }
+  #loader::before{
+    content:''; position:absolute; inset:-40%;
+    background:radial-gradient(circle at 50% 50%, rgba(255,30,30,.35), transparent 60%);
+    animation:auraPulse 3.2s ease-in-out infinite; z-index:0;
+  }
+  @keyframes auraPulse{
+    0%,100%{ transform:scale(1); opacity:.55; }
+    50%{ transform:scale(1.15); opacity:.9; }
+  }
+  .poster-wrap{
+    position:relative; z-index:2;
+    width:min(86vw, 380px); aspect-ratio:1/1;
+    border-radius:26px; overflow:hidden;
+    border:1.5px solid rgba(255,30,30,.55);
+    box-shadow:0 0 50px rgba(255,30,30,.55), 0 0 120px rgba(255,30,30,.25);
+    animation:posterIn 1.1s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes posterIn{
+    from{ opacity:0; transform:scale(.86) rotate(-1.5deg); }
+    to{ opacity:1; transform:scale(1) rotate(0); }
+  }
+  .poster-wrap img{
+    width:100%; height:100%; object-fit:cover; display:block;
+    animation:posterBreathe 4s ease-in-out infinite;
+  }
+  @keyframes posterBreathe{
+    0%,100%{ transform:scale(1.02); }
+    50%{ transform:scale(1.07); }
+  }
+  .poster-wrap::after{
+    content:''; position:absolute; top:0; left:-60%;
+    width:50%; height:100%;
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.22), transparent);
+    animation:sweep 2.6s ease-in-out infinite;
+  }
+  @keyframes sweep{
+    0%{ left:-60%; } 60%,100%{ left:130%; }
+  }
+  .loader-bar{
+    position:relative; z-index:2; margin-top:28px;
+    width:200px; height:4px; border-radius:99px;
+    background:rgba(255,255,255,.08); overflow:hidden;
+  }
+  .loader-bar span{
+    display:block; height:100%; width:0%;
+    background:linear-gradient(90deg,#ff1e1e,#ff6b6b);
+    border-radius:99px; box-shadow:0 0 14px rgba(255,30,30,.9);
+    animation:load 2.4s ease forwards;
+  }
+  @keyframes load{ to{ width:100%; } }
+  .loader-sub{
+    position:relative; z-index:2; margin-top:14px;
+    font-size:10px; letter-spacing:3px; color:#f87171; text-transform:uppercase;
+  }
+
+  .app{ padding:16px; opacity:0; transform:translateY(14px);
+    transition:opacity .7s ease, transform .7s ease; }
+  .app.show{ opacity:1; transform:translateY(0); }
+
+  .ember{
+    position:fixed; bottom:-10px; width:4px; height:4px;
+    background:var(--red); border-radius:50%; opacity:.6;
+    filter:blur(.4px) drop-shadow(0 0 6px var(--red));
+    animation:rise linear infinite; pointer-events:none; z-index:1;
+  }
+  @keyframes rise{
+    0%{ transform:translateY(0) scale(1); opacity:.75; }
+    100%{ transform:translateY(-115vh) scale(.2); opacity:0; }
+  }
+
+  .topbar{ display:flex; align-items:center; gap:12px; margin-bottom:16px;
+    animation:fadeUp .7s ease both; }
+  .pfp{
+    width:50px; height:50px; border-radius:50%; overflow:hidden;
+    border:2px solid rgba(255,30,30,.75);
+    box-shadow:0 0 18px rgba(255,30,30,.65); flex-shrink:0;
+    background:linear-gradient(135deg,#ff1e1e,#7f1d1d);
+    display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:800; color:#fff;
+  }
+  .pfp img{ width:100%; height:100%; object-fit:cover; }
+  .title h1{ font-size:17px; letter-spacing:2.5px; font-weight:800; color:#fff; }
+  .title p{ font-size:10px; color:#f87171; letter-spacing:1.5px; }
+
+  .hero{
+    position:relative; border-radius:22px; padding:22px 20px;
+    background:linear-gradient(135deg, rgba(255,30,30,.22), rgba(88,28,135,.22));
+    border:1px solid rgba(255,30,30,.4); overflow:hidden; margin-bottom:16px;
+    box-shadow:0 12px 40px rgba(255,30,30,.18);
+    animation:fadeUp .7s ease both;
+  }
+  .hero::after{
+    content:''; position:absolute; inset:0;
+    background:radial-gradient(circle at 92% 8%, rgba(255,255,255,.08), transparent 42%);
+  }
+  .hero .greet{ font-size:10px; color:#fca5a5; letter-spacing:2px; margin-bottom:6px; }
+  .hero h2{ font-size:22px; font-weight:800; color:#fff; margin-bottom:6px;
+    text-shadow:0 0 14px rgba(255,30,30,.6); }
+  .hero span{ font-size:11.5px; color:#fca5a5; }
+
+  @keyframes fadeUp{
+    from{ opacity:0; transform:translateY(16px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+  .stat{
+    background:var(--glass); border:1px solid var(--border);
+    border-radius:16px; padding:15px; backdrop-filter:blur(12px);
+    animation:fadeUp .7s ease both;
+  }
+  .stat:nth-child(2){ animation-delay:.1s; }
+  .stat .label{ font-size:10px; color:#94a3b8; letter-spacing:1.5px; }
+  .stat .value{ font-size:22px; font-weight:800; color:#ff6b6b; margin-top:5px; }
+
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    width:100%; padding:16px; border:none; border-radius:16px;
+    font-size:14px; font-weight:700; letter-spacing:.5px;
+    color:#fff; cursor:pointer; margin-bottom:12px;
+    transition:transform .12s ease, box-shadow .12s ease;
+    animation:fadeUp .7s ease both;
+  }
+  .btn:active{ transform:scale(.97); }
+  .btn-primary{
+    background:linear-gradient(135deg,#ff1e1e,#8b0000);
+    box-shadow:0 0 26px rgba(255,30,30,.55);
+  }
+  .btn-glass{
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.13);
+    color:#e2e8f0;
+  }
+  .row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row .btn{ margin-bottom:0; }
+
+  /* error toast */
+  .toast{
+    position:fixed; left:50%; bottom:30px; transform:translateX(-50%) translateY(20px);
+    background:linear-gradient(135deg,#dc2626,#7f1d1d);
+    color:#fff; padding:14px 18px; border-radius:14px;
+    font-size:13px; font-weight:600; z-index:10000;
+    box-shadow:0 10px 40px rgba(220,38,38,.6);
+    opacity:0; pointer-events:none;
+    transition:opacity .3s ease, transform .3s ease;
+    max-width:90vw; text-align:center;
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .footer{
+    text-align:center; margin-top:22px; font-size:11px;
+    color:#64748b; letter-spacing:.6px;
+    animation:fadeUp .9s ease both;
+  }
+  .footer b{ color:#ff6b6b; }
+  .footer .emojis{ font-size:15px; margin-bottom:6px; letter-spacing:5px; }
+</style>
+</head>
+<body>
+
+  <!-- LOADER -->
+  <div id="loader">
+    <div class="poster-wrap">
+      <img src="akatsuki.jpg" alt="Akatsuki Bot Hosting"
+           onerror="this.style.display='none';this.parentElement.innerHTML='<div style=&quot;font-size:80px;text-align:center;padding-top:130px&quot;>🩸</div>';">
+    </div>
+    <div class="loader-bar"><span></span></div>
+    <div class="loader-sub">ᴘʀᴇᴘᴀʀɪɴɢ ʏᴏᴜʀ ᴠᴀᴜʟᴛ...</div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div class="app" id="app">
+    <div class="topbar">
+      <div class="pfp" id="pfp">U</div>
+      <div class="title">
+        <h1>AKATSUKI</h1>
+        <p>ʙᴏᴛ ʜᴏsᴛɪɴɢ</p>
+      </div>
+    </div>
+
+    <div class="hero">
+      <div class="greet">🌙 ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ</div>
+      <h2 id="uname">User</h2>
+      <span>⚡ ᴘʀᴇᴍɪᴜᴍ ᴄʟᴏᴜᴅ ʜᴏsᴛɪɴɢ • 24/7 ᴏɴʟɪɴᴇ</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="label">💰 ᴄʀᴇᴅɪᴛs</div>
+        <div class="value" id="credits">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">🤖 ʙᴏᴛs</div>
+        <div class="value" id="bots">0</div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="send('host_new')">🚀 ʜᴏsᴛ ɴᴇᴡ ʙᴏᴛ</button>
+
+    <div class="row">
+      <button class="btn btn-glass" onclick="send('my_bots')">🤖 ᴍʏ ʙᴏᴛs</button>
+      <button class="btn btn-glass" onclick="send('stats')">📊 sᴛᴀᴛs</button>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="btn btn-glass" onclick="send('guide')">📖 ɢᴜɪᴅᴇ</button>
+      <button class="btn btn-glass" onclick="send('support')">🛟 sᴜᴘᴘᴏʀᴛ</button>
+    </div>
+
+    <div class="footer">
+      <div class="emojis">🩸 ⚡ 🗡️ ☁️ 🔥</div>
+      ᴘᴏᴡᴇʀᴇᴅ ʙʏ <b>Pramod Chauhan</b>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+  tg.setHeaderColor('#040406');
+  tg.setBackgroundColor('#040406');
+
+  // user info
+  const user = tg.initDataUnsafe?.user;
+  if (user) {
+    const name = user.first_name || user.username || "User";
+    document.getElementById("uname").textContent = name;
+    const pfp = document.getElementById("pfp");
+    if (user.photo_url) {
+      pfp.innerHTML = `<img src="${user.photo_url}" alt="pfp"
+        onerror="this.remove();document.getElementById('pfp').textContent='${name[0].toUpperCase()}'">`;
+    } else {
+      pfp.textContent = name.charAt(0).toUpperCase();
+    }
+  }
+
+  // hide loader
+  setTimeout(() => {
+    document.getElementById("loader").classList.add("hide");
+    document.getElementById("app").classList.add("show");
+  }, 2600);
+
+  // embers
+  function spawnEmber(){
+    const e = document.createElement("div");
+    e.className = "ember";
+    e.style.left = Math.random() * 100 + "vw";
+    e.style.animationDuration = (4 + Math.random() * 4) + "s";
+    e.style.opacity = 0.3 + Math.random() * 0.5;
+    document.body.appendChild(e);
+    setTimeout(() => e.remove(), 9000);
+  }
+  setInterval(spawnEmber, 350);
+  for (let i = 0; i < 8; i++) setTimeout(spawnEmber, i * 200);
+
+  // error toast helper
+  function toast(msg){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 3000);
+  }
+
+  function send(action){
+    try {
+      tg.sendData(JSON.stringify({ action: action }));
+      setTimeout(() => tg.close(), 200);
+    } catch (err) {
+      toast("❌ " + err.message);
+    }
+  }
+</script>
+</body>
+</html>
