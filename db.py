@@ -11,6 +11,7 @@ DEFAULT = {
     "admins": [],
     "users": {},
     "jobs": {},
+    "channels": [],          # force join channels
     "pricing": {"host_cost": 5},
     "template_repo": "",
 }
