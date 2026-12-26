@@ -11,9 +11,11 @@ DEFAULT = {
     "admins": [],
     "users": {},
     "jobs": {},
-    "channels": [],          # force join channels
+    "channels": [],
+    "maintenance": False,
     "pricing": {"host_cost": 5},
     "template_repo": "",
+    "user_gh_tokens": {},
 }
 
 def load():
