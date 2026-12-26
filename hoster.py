@@ -1,4 +1,4 @@
-import asyncio, json, os, time, urllib.request, urllib.error
+import asyncio, base64, json, os, time, urllib.request, urllib.error, threading
 from telegram import (
     Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo,
 )
@@ -6,6 +6,7 @@ from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes,
 )
+from aiohttp import web
 
 import db as DB
 
@@ -13,6 +14,7 @@ TOKEN = os.getenv("BOT_TOKEN", "YOUR_TOKEN")
 OWNER = int(os.getenv("OWNER_ID", "0"))
 GH_TOKEN = os.getenv("GH_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "")
+API_PORT = int(os.getenv("PORT", os.getenv("API_PORT", "8080")))
 SUPPORT = "@Chauhanpramod9548"
 _state = {}
 
@@ -28,15 +30,6 @@ def is_admin(uid):
     return is_owner(uid) or uid in d.get("admins", [])
 
 
-def maintenance_text():
-    return (
-        "⚙️ ʙᴏᴛ ᴍᴀɪɴᴛᴇɴᴀɴᴄᴇ\n\n"
-        "ᴡᴇ ᴀʀᴇ ᴘᴇʀꜰᴏʀᴍɪɴɢ ᴀ qᴜɪᴄᴋ ᴍᴀɪɴᴛᴇɴᴀɴᴄᴇ ᴜᴘᴅᴀᴛᴇ.\n"
-        "ᴛʜɪs sᴇʀᴠɪᴄᴇ ᴡɪʟʟ ʙᴇ ᴀᴠᴀɪʟᴀʙʟᴇ ᴀɢᴀɪɴ sʜᴏʀᴛʟʏ.\n\n"
-        "⏳ ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ."
-    )
-
-
 def header(title):
     return (
         "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
@@ -50,13 +43,24 @@ def footer():
     return f"\n\n{THIN}\n🛡️ <i>Managed by {CREATOR}</i>"
 
 
-def welcome_text(u, jobs_count):
+def maintenance_text():
+    return (
+        "⚙️ ʙᴏᴛ ᴍᴀɪɴᴛᴇɴᴀɴᴄᴇ\n\n"
+        "ᴡᴇ ᴀʀᴇ ᴘᴇʀꜰᴏʀᴍɪɴɢ ᴀ qᴜɪᴄᴋ ᴍᴀɪɴᴛᴇɴᴀɴᴄᴇ ᴜᴘᴅᴀᴛᴇ.\n"
+        "ᴛʜɪs sᴇʀᴠɪᴄᴇ ᴡɪʟʟ ʙᴇ ᴀᴠᴀɪʟᴀʙʟᴇ ᴀɢᴀɪɴ sʜᴏʀᴛʟʏ.\n\n"
+        "⏳ ᴘʟᴇᴀsᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ."
+    )
+
+
+def welcome_text(u, jobs_count, uid=None, name=None):
+    who = f"👤 <b>{name or 'User'}</b>  •  🆔 <code>{uid or ''}</code>\n\n" if uid else ""
     return (
         "╭━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n"
         f"┃   🩸 <b>{BRAND}</b>\n"
         "┃   <i>Premium Cloud Hosting</i>\n"
         "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n"
-        f"👋 <b>Welcome!</b>\n\n"
+        f"{who}"
+        "👋 <b>Welcome!</b>\n\n"
         f"💰 <b>Credits:</b> <code>{u['credits']}</code>\n"
         f"🤖 <b>Your Bots:</b> <code>{jobs_count}</code>\n"
         f"⚡ <b>Status:</b> 🟢 <i>Online</i>\n\n"
@@ -143,7 +147,347 @@ async def check_maintenance(update, ctx):
     return True
 
 
-# ---------- HANDLERS ----------
+def _github_api(url, method="GET", data=None, token=None):
+    req = urllib.request.Request(url, method=method)
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("User-Agent", "akatsuki-hoster")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+        req.data = json.dumps(data).encode()
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read().decode()
+            return resp.status, json.loads(body) if body else {}
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="ignore")
+        return e.code, {"error": body[:300]}
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+
+async def trigger_workflow(job):
+    d = DB.load()
+    tpl = d.get("template_repo", "")
+    if not tpl or "/" not in tpl:
+        return "❌ Template repo set nahi hai — contact admin"
+    if not GH_TOKEN:
+        return "❌ GH_TOKEN missing — contact admin"
+    owner, repo = tpl.split("/", 1)
+    url = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/run-bot.yml/dispatches"
+    data = {"ref": "main", "inputs": {"bot_name": job.get("name", "bot"),
+                                      "repo_url": job["repo"]}}
+    st, res = _github_api(url, "POST", data, GH_TOKEN)
+    if st in (204, 200):
+        return "Bot deploy ho gaya ✅"
+    if st == 403:
+        return "❌ GH_TOKEN me repo+workflow permission nahi"
+    if st == 404:
+        return "❌ Template repo/workflow file nahi mili"
+    return f"❌ Deploy fail: {st} {str(res)[:120]}"
+
+
+async def get_run_status(job):
+    d = DB.load()
+    tpl = d.get("template_repo", "")
+    if not tpl or "/" not in tpl:
+        return "Template repo set nahi"
+    owner, repo = tpl.split("/", 1)
+    url = f"https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=5"
+    st, res = _github_api(url, "GET", None, GH_TOKEN)
+    if st == 200 and res.get("workflow_runs"):
+        runs = res["workflow_runs"]
+        for r in runs:
+            if job.get("name", "") in (r.get("display_title") or ""):
+                return f"Status: {r.get('status')} / {r.get('conclusion')}"
+        r = runs[0]
+        return f"Last: {r.get('status')} / {r.get('conclusion')}"
+    return f"Status fail: {st}"
+
+
+def _parse_repo_url(url):
+    url = (url or "").rstrip("/")
+    if "github.com/" not in url:
+        return None, None
+    parts = url.split("github.com/")[-1].split("/")
+    if len(parts) >= 2:
+        return parts[0], parts[1]
+    return None, None
+
+
+async def api_data(request):
+    uid = request.query.get("uid")
+    if not uid:
+        return web.json_response({"ok": False, "error": "no uid"}, status=400)
+    d = DB.load()
+    u = DB.ensure_user(d, int(uid))
+    jobs = DB.get_jobs(d, int(uid))
+    return web.json_response({
+        "ok": True,
+        "credits": u["credits"],
+        "host_cost": d["pricing"]["host_cost"],
+        "bots": [{"id": k, "repo": v["repo"]} for k, v in jobs.items()],
+    })
+
+
+async def api_check(request):
+    uid = request.query.get("uid")
+    if not uid:
+        return web.json_response({"ok": False, "error": "no uid"}, status=400)
+    d = DB.load()
+    u = DB.ensure_user(d, int(uid))
+    checks = []
+    cost = d["pricing"]["host_cost"]
+    if u["credits"] >= cost:
+        checks.append({"ok": True, "label": "Credits", "msg": f"✅ {u['credits']} credits available"})
+    else:
+        checks.append({"ok": False, "label": "Credits", "msg": f"❌ Sirf {u['credits']} credits, {cost} chahiye"})
+    tpl = d.get("template_repo", "")
+    if tpl and "/" in tpl:
+        checks.append({"ok": True, "label": "Template", "msg": f"✅ {tpl}"})
+    else:
+        checks.append({"ok": False, "label": "Template", "msg": "❌ Admin ne template repo set nahi kiya"})
+    if GH_TOKEN:
+        checks.append({"ok": True, "label": "GitHub Token", "msg": "✅ Active"})
+    else:
+        checks.append({"ok": False, "label": "GitHub Token", "msg": "❌ GH_TOKEN missing"})
+    if tpl and "/" in tpl:
+        owner, repo = tpl.split("/", 1)
+        st, _ = _github_api(f"https://api.github.com/repos/{owner}/{repo}", "GET", None, GH_TOKEN)
+        if st == 200:
+            checks.append({"ok": True, "label": "Repo Access", "msg": "✅ Template accessible"})
+        else:
+            checks.append({"ok": False, "label": "Repo Access", "msg": f"❌ GitHub error {st}"})
+    if d.get("maintenance"):
+        checks.append({"ok": False, "label": "Maintenance", "msg": "⚠️ Maintenance ON"})
+    else:
+        checks.append({"ok": True, "label": "Service", "msg": "✅ Online"})
+    return web.json_response({"ok": True, "checks": checks})
+
+
+async def api_autofix(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad json"}, status=400)
+    uid = data.get("uid")
+    if not uid:
+        return web.json_response({"ok": False, "error": "no uid"}, status=400)
+    d = DB.load()
+    u = DB.ensure_user(d, int(uid))
+    fixed = []
+    not_fixed = []
+
+    tpl = d.get("template_repo", "")
+    if not tpl or "/" not in tpl:
+        not_fixed.append("Template repo admin ne set nahi kiya — contact admin")
+    else:
+        owner, repo = tpl.split("/", 1)
+        st, _ = _github_api(f"https://api.github.com/repos/{owner}/{repo}", "GET", None, GH_TOKEN)
+        if st != 200:
+            not_fixed.append("Template repo inaccessible — contact admin")
+        else:
+            fixed.append("Template repo OK")
+
+    if not GH_TOKEN:
+        not_fixed.append("GH_TOKEN missing — contact admin")
+    else:
+        fixed.append("GitHub token OK")
+
+    ut = d.get("user_gh_tokens", {}).get(str(uid), "")
+    if ut:
+        st, _ = _github_api("https://api.github.com/user", "GET", None, ut)
+        if st == 200:
+            fixed.append("Your GitHub token valid ✅")
+        else:
+            d["user_gh_tokens"].pop(str(uid), None)
+            DB.save(d)
+            fixed.append("Invalid GitHub token remove kar diya")
+
+    cost = d["pricing"]["host_cost"]
+    if u["credits"] < cost:
+        not_fixed.append(f"Credits kam hain ({u['credits']}/{cost}) — admin se add karwao")
+    else:
+        fixed.append("Credits OK")
+
+    if d.get("maintenance"):
+        not_fixed.append("Bot maintenance mode me hai — admin se contact karo")
+    else:
+        fixed.append("Service online")
+
+    bad_jobs = []
+    for jid, j in list(d["jobs"].items()):
+        if j.get("owner") != int(uid):
+            continue
+        owner, rname = _parse_repo_url(j.get("repo", ""))
+        if not owner or not rname:
+            bad_jobs.append(jid)
+            continue
+        st, _ = _github_api(f"https://api.github.com/repos/{owner}/{rname}", "GET", None, ut or GH_TOKEN)
+        if st == 404:
+            bad_jobs.append(jid)
+    for jid in bad_jobs:
+        d["jobs"].pop(jid, None)
+        fixed.append(f"Broken job {jid} remove kar diya")
+
+    DB.save(d)
+    return web.json_response({"ok": True, "fixed": fixed, "not_fixed": not_fixed})
+
+
+async def api_host(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad json"}, status=400)
+    uid = data.get("uid")
+    repo = (data.get("repo") or "").strip()
+    if not uid:
+        return web.json_response({"ok": False, "error": "User ID missing"})
+    if "github.com/" not in repo:
+        return web.json_response({"ok": False, "error": "❌ Invalid repo URL"})
+    d = DB.load()
+    u = DB.ensure_user(d, int(uid))
+    cost = d["pricing"]["host_cost"]
+    if u["credits"] < cost:
+        return web.json_response({"ok": False, "error": f"❌ Credits kam hain. Aapke paas: {u['credits']}, chahiye: {cost}"})
+    tpl = d.get("template_repo", "")
+    if not tpl or "/" not in tpl:
+        return web.json_response({"ok": False, "error": "❌ Template repo missing — contact admin"})
+    if not GH_TOKEN:
+        return web.json_response({"ok": False, "error": "❌ GH token missing — contact admin"})
+    owner, rname = _parse_repo_url(repo)
+    if not owner or not rname:
+        return web.json_response({"ok": False, "error": "❌ Invalid GitHub URL"})
+    user_repo = f"{owner}/{rname}"
+    user_token = d.get("user_gh_tokens", {}).get(str(uid), "")
+    use_token = user_token or GH_TOKEN
+    st, res = _github_api(f"https://api.github.com/repos/{user_repo}", "GET", None, use_token)
+    if st == 404:
+        return web.json_response({"ok": False, "error": f"❌ Repo not found / private: {user_repo}. Private hai toh GitHub Token daalo."})
+    if st != 200:
+        return web.json_response({"ok": False, "error": f"❌ GitHub error {st}. Token check karo."})
+    found = False
+    for fn in ("main.py", "bot.py", "app.py"):
+        s2, _ = _github_api(f"https://api.github.com/repos/{user_repo}/contents/{fn}", "GET", None, use_token)
+        if s2 == 200:
+            found = True
+            break
+    if not found:
+        return web.json_response({"ok": False, "error": "❌ Repo me main.py nahi mila."})
+    jid = f"job_{uid}_{int(time.time())}"
+    u["credits"] = max(0, u["credits"] - cost)
+    d["jobs"][jid] = {"owner": int(uid), "repo": repo, "name": rname}
+    DB.save(d)
+    msg = await trigger_workflow(d["jobs"][jid])
+    if "❌" in msg:
+        d = DB.load()
+        u2 = DB.ensure_user(d, int(uid))
+        u2["credits"] += cost
+        d["jobs"].pop(jid, None)
+        DB.save(d)
+        return web.json_response({"ok": False, "error": msg})
+    return web.json_response({"ok": True, "job_id": jid, "balance": u["credits"], "message": msg})
+
+
+async def api_save_token(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad json"}, status=400)
+    uid = data.get("uid")
+    token = (data.get("token") or "").strip()
+    if not uid:
+        return web.json_response({"ok": False, "error": "no uid"}, status=400)
+    d = DB.load()
+    DB.ensure_user(d, int(uid))
+    if token:
+        d.setdefault("user_gh_tokens", {})[str(uid)] = token
+    else:
+        d.setdefault("user_gh_tokens", {}).pop(str(uid), None)
+    DB.save(d)
+    return web.json_response({"ok": True, "saved": bool(token)})
+
+
+async def api_files_list(request):
+    uid = request.query.get("uid")
+    repo = request.query.get("repo", "")
+    d = DB.load()
+    user_token = d.get("user_gh_tokens", {}).get(str(uid), "")
+    owner, rname = _parse_repo_url(repo)
+    if not owner or not rname:
+        return web.json_response({"ok": False, "error": "Invalid repo URL"})
+    st, res = _github_api(f"https://api.github.com/repos/{owner}/{rname}/contents",
+                          "GET", None, user_token or GH_TOKEN)
+    if st != 200:
+        return web.json_response({"ok": False, "error": f"GitHub error {st}"})
+    files = [{"name": f["name"], "type": f["type"], "path": f["path"]} for f in res]
+    return web.json_response({"ok": True, "files": files})
+
+
+async def api_file_read(request):
+    uid = request.query.get("uid")
+    repo = request.query.get("repo", "")
+    path = request.query.get("path", "")
+    d = DB.load()
+    user_token = d.get("user_gh_tokens", {}).get(str(uid), "")
+    owner, rname = _parse_repo_url(repo)
+    if not owner or not rname or not path:
+        return web.json_response({"ok": False, "error": "Invalid params"})
+    st, res = _github_api(f"https://api.github.com/repos/{owner}/{rname}/contents/{path}",
+                          "GET", None, user_token or GH_TOKEN)
+    if st != 200:
+        return web.json_response({"ok": False, "error": f"Read fail {st}"})
+    content = base64.b64decode(res.get("content", "")).decode("utf-8", "ignore")
+    return web.json_response({"ok": True, "content": content, "sha": res.get("sha")})
+
+
+async def api_file_write(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad json"}, status=400)
+    uid = data.get("uid")
+    repo = data.get("repo", "")
+    path = data.get("path", "")
+    content = data.get("content", "")
+    sha = data.get("sha", "")
+    d = DB.load()
+    user_token = d.get("user_gh_tokens", {}).get(str(uid), "")
+    token = user_token or GH_TOKEN
+    if not token:
+        return web.json_response({"ok": False, "error": "GitHub token missing"})
+    owner, rname = _parse_repo_url(repo)
+    if not owner or not rname:
+        return web.json_response({"ok": False, "error": "Invalid repo URL"})
+    payload = {
+        "message": f"Update {path} via Akatsuki Bot Hoster",
+        "content": base64.b64encode(content.encode()).decode(),
+    }
+    if sha:
+        payload["sha"] = sha
+    st, res = _github_api(f"https://api.github.com/repos/{owner}/{rname}/contents/{path}",
+                          "PUT", payload, token)
+    if st not in (200, 201):
+        return web.json_response({"ok": False, "error": f"Save fail {st}"})
+    asyncio.create_task(trigger_workflow({"name": rname, "repo": repo}))
+    return web.json_response({"ok": True, "message": "Saved ✅ Bot redeploy ho raha hai..."})
+
+
+def start_api_server():
+    def run():
+        app = web.Application()
+        app.router.add_get("/api/data", api_data)
+        app.router.add_get("/api/check", api_check)
+        app.router.add_post("/api/autofix", api_autofix)
+        app.router.add_post("/api/host", api_host)
+        app.router.add_post("/api/token", api_save_token)
+        app.router.add_get("/api/files", api_files_list)
+        app.router.add_get("/api/file", api_file_read)
+        app.router.add_post("/api/file", api_file_write)
+        web.run_app(app, host="0.0.0.0", port=API_PORT, print=None)
+    threading.Thread(target=run, daemon=True).start()
+
 
 async def start(update: Update, ctx):
     if await check_maintenance(update, ctx):
@@ -162,8 +506,9 @@ async def start(update: Update, ctx):
             parse_mode="HTML", reply_markup=force_join_kb(not_joined))
         return
     jobs = DB.get_jobs(d, uid)
+    name = update.effective_user.first_name or update.effective_user.username or "User"
     await update.message.reply_text(
-        welcome_text(u, len(jobs)), parse_mode="HTML", reply_markup=menu_kb(uid))
+        welcome_text(u, len(jobs), uid, name), parse_mode="HTML", reply_markup=menu_kb(uid))
 
 
 async def cb(update: Update, ctx):
@@ -184,42 +529,35 @@ async def cb(update: Update, ctx):
                 parse_mode="HTML", reply_markup=force_join_kb(not_joined))
             return
         jobs = DB.get_jobs(d, uid)
-        await q.edit_message_text(welcome_text(u, len(jobs)),
+        name = q.from_user.first_name or "User"
+        await q.edit_message_text(welcome_text(u, len(jobs), uid, name),
                                   parse_mode="HTML", reply_markup=menu_kb(uid))
         return
 
     if data == "menu":
         _state.pop(uid, None)
         jobs = DB.get_jobs(d, uid)
-        await q.edit_message_text(welcome_text(u, len(jobs)),
+        name = q.from_user.first_name or "User"
+        await q.edit_message_text(welcome_text(u, len(jobs), uid, name),
                                   parse_mode="HTML", reply_markup=menu_kb(uid))
 
     elif data == "guide":
         await q.edit_message_text(
-            header("GUIDE — HOW TO USE") +
-            "\n\n"
-            "1️⃣ <b>Credits lo</b> — admin se ya apne credits se\n"
-            "2️⃣ <b>My Firebases</b> jaisa yahan <b>Host New Bot</b> dabao\n"
-            "3️⃣ apne bot ka <b>GitHub repo URL</b> bhejo (public)\n"
-            "4️⃣ repo me <code>main.py</code> hona chahiye\n"
-            "5️⃣ bot cloud pe 24/7 chalega — logs dekhne ke liye <b>My Bots</b> me <b>Status</b> dabao\n\n"
-            f"{THIN}\n"
-            "⚠️ <b>Common Errors:</b>\n"
-            "• repo private hai → public karo\n"
-            "• main.py nahi mila → repo me daalo\n"
-            "• pip install fail → requirements.txt check karo\n"
-            "• credits kam → admin se add karwao\n\n"
-            "🛟 koi dikkat ho toh <b>Support</b> dabao." + footer(),
+            header("A-TO-Z GUIDE") +
+            "\n\n1️⃣ Admin se <b>credits</b> lo\n"
+            "2️⃣ GitHub pe repo banao (public/private) + <code>main.py</code>\n"
+            "3️⃣ private ho toh 🔐 GitHub Token daalo\n"
+            "4️⃣ <b>Host New Bot</b> → repo URL bhejo\n"
+            "5️⃣ bot cloud pe <b>24/7</b> chalega\n"
+            "6️⃣ <b>My Bots</b> se code edit karo — auto redeploy\n"
+            "7️⃣ 🔍 Check → 🛠️ Auto-Fix" + footer(),
             parse_mode="HTML", reply_markup=menu_kb(uid))
 
     elif data == "support":
         await q.edit_message_text(
             header("SUPPORT") +
-            f"\n\n🛟 <b>Madad chahiye?</b>\n\n"
-            f"👤 Owner: <b>{CREATOR}</b>\n"
-            f"💬 Telegram: {SUPPORT}\n\n"
-            "📩 Message bhejo — jaldi reply milega.\n\n"
-            "⚠️ <i>Message me apna user ID aur problem likhna.</i>" + footer(),
+            f"\n\n🛟 <b>Madad chahiye?</b>\n\n👤 Owner: <b>{CREATOR}</b>\n"
+            f"💬 Telegram: {SUPPORT}\n\n📩 Message bhejo." + footer(),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
@@ -231,20 +569,17 @@ async def cb(update: Update, ctx):
         if u["credits"] < cost:
             await q.edit_message_text(
                 header("CREDITS KAM HAIN") +
-                f"\n\n❌ Aapke paas sirf <b>{u['credits']}</b> credits hain.\n"
-                f"💎 Chahiye: <b>{cost}</b> credits\n\n"
-                "💬 Admin se credits add karwao — Support button dabao." + footer(),
+                f"\n\n❌ Aapke paas <b>{u['credits']}</b> credits hain.\n"
+                f"💎 Chahiye: <b>{cost}</b> credits" + footer(),
                 parse_mode="HTML", reply_markup=menu_kb(uid))
             return
         _state[uid] = {"await": "repo_link", "cost": cost}
         await q.edit_message_text(
-            header("HOST NEW BOT — STEP 1") +
+            header("HOST NEW BOT") +
             f"\n\n💸 <b>Cost:</b> {cost} credits\n\n"
             "📤 Apne bot ka <b>GitHub repo URL</b> bhejo:\n"
             "<code>https://github.com/username/myrepo</code>\n\n"
-            f"{THIN}\n"
-            "📁 Repo <b>public</b> hona chahiye\n"
-            "📁 Repo me <code>main.py</code> hona chahiye" + footer(),
+            f"{THIN}\n📁 Repo me <code>main.py</code> hona chahiye" + footer(),
             parse_mode="HTML")
 
     elif data == "my_bots":
@@ -269,20 +604,10 @@ async def cb(update: Update, ctx):
             f"⚡ <b>Status:</b> 🟢 Online" + footer(),
             parse_mode="HTML", reply_markup=menu_kb(uid))
 
-    elif data == "help":
-        await q.edit_message_text(
-            header("HELP") +
-            "\n\n1️⃣ Admin se <b>credits</b> lo\n"
-            "2️⃣ <b>Host New Bot</b> → GitHub repo URL bhejo\n"
-            "3️⃣ Bot cloud pe <b>24/7</b> chalega\n"
-            "4️⃣ <b>My Bots</b> se re-run / status dekho\n\n"
-            f"{THIN}\n📁 Repo me <code>main.py</code> hona chahiye." + footer(),
-            parse_mode="HTML", reply_markup=menu_kb(uid))
-
     elif data == "admin":
         if not is_admin(uid): return
         await q.edit_message_text(
-            header("ADMIN PANEL") + "\n\n🛡️ Sab kuch yahan se control karo." + footer(),
+            header("ADMIN PANEL") + "\n\n🛡️ Sab control yahan se." + footer(),
             parse_mode="HTML", reply_markup=admin_kb(uid))
 
     elif data == "adm_users":
@@ -421,58 +746,45 @@ async def cb(update: Update, ctx):
                 parse_mode="HTML", reply_markup=menu_kb(uid))
 
 
-# ---------- GITHUB API ----------
-
-def _github_api(url, method="GET", data=None, token=None):
-    req = urllib.request.Request(url, method=method)
-    req.add_header("Accept", "application/vnd.github+json")
-    req.add_header("User-Agent", "akatsuki-hoster")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
-    if data is not None:
-        req.add_header("Content-Type", "application/json")
-        req.data = json.dumps(data).encode()
+async def on_webapp(update: Update, ctx):
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            body = resp.read().decode()
-            return resp.status, json.loads(body) if body else {}
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="ignore")
-        return e.code, {"error": body[:300]}
-    except Exception as e:
-        return 0, {"error": str(e)}
-
-
-async def trigger_workflow(job):
+        raw = update.message.web_app_data.data
+        data = json.loads(raw)
+    except Exception:
+        await update.message.reply_text("❌ Invalid data from Mini App.")
+        return
+    uid = update.effective_user.id
+    action = data.get("action")
     d = DB.load()
-    tpl = d.get("template_repo", "")
-    if not tpl or "/" not in tpl:
-        return "Setup incomplete — admin se contact karo."
-    owner, repo = tpl.split("/", 1)
-    url = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/run-bot.yml/dispatches"
-    data = {"ref": "main", "inputs": {"bot_name": job.get("name", "bot"),
-                                      "repo_url": job["repo"]}}
-    st, res = _github_api(url, "POST", data, GH_TOKEN)
-    if st in (204, 200):
-        return "Bot deploy ho gaya ✅ (cloud pe chal raha hai)"
-    return f"Deploy fail: {st} — {str(res)[:100]}"
+    u = DB.ensure_user(d, uid)
 
+    if action in ("host_new", "host"):
+        repo = (data.get("repo") or "").strip()
+        if not repo:
+            _state[uid] = {"await": "repo_link", "cost": d["pricing"]["host_cost"]}
+            await update.message.reply_text(
+                "📤 <b>Host New Bot</b>\n\nApne bot ka GitHub repo URL bhejo:\n"
+                "<code>https://github.com/username/myrepo</code>",
+                parse_mode="HTML")
+            return
+        cost = d["pricing"]["host_cost"]
+        if u["credits"] < cost:
+            await update.message.reply_text(
+                f"❌ Credits kam hain ({cost} chahiye, aapke paas {u['credits']}).")
+            return
+        if "github.com/" not in repo:
+            await update.message.reply_text("❌ Valid GitHub repo URL bhejo.")
+            return
+        jid = f"job_{uid}_{int(time.time())}"
+        u["credits"] = max(0, u["credits"] - cost)
+        d["jobs"][jid] = {"owner": uid, "repo": repo, "name": repo.split("/")[-1]}
+        DB.save(d)
+        msg = await trigger_workflow(d["jobs"][jid])
+        await update.message.reply_text(
+            f"✅ Bot hosted: <code>{jid}</code>\n💸 -{cost} credits\n"
+            f"💰 Balance: {u['credits']}\n\n▶️ {msg}",
+            parse_mode="HTML", reply_markup=job_kb(jid))
 
-async def get_run_status(job):
-    d = DB.load()
-    tpl = d.get("template_repo", "")
-    if not tpl or "/" not in tpl:
-        return "Setup incomplete."
-    owner, repo = tpl.split("/", 1)
-    url = f"https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=1"
-    st, res = _github_api(url, "GET", None, GH_TOKEN)
-    if st == 200 and res.get("workflow_runs"):
-        r = res["workflow_runs"][0]
-        return f"Status: {r.get('status')} / {r.get('conclusion')}"
-    return f"Status fail: {st}"
-
-
-# ---------- MESSAGE HANDLER ----------
 
 async def on_msg(update: Update, ctx):
     if await check_maintenance(update, ctx):
@@ -490,7 +802,7 @@ async def on_msg(update: Update, ctx):
             await update.message.reply_text(f"❌ Credits kam hain ({cost}).")
             _state.pop(uid, None); return
         repo = text.strip()
-        if not (repo.startswith("https://github.com/") or repo.startswith("http://github.com/")):
+        if "github.com/" not in repo:
             await update.message.reply_text("❌ Valid GitHub repo URL bhejo."); return
         jid = f"job_{uid}_{int(time.time())}"
         u["credits"] = max(0, u["credits"] - cost)
@@ -593,9 +905,11 @@ async def on_msg(update: Update, ctx):
 
 
 def main():
+    start_api_server()
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(cb))
+    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, on_webapp))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_msg))
     app.run_polling()
 
