@@ -7,289 +7,640 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  :root{
-    --red:#ff1e1e; --darkred:#7f1d1d; --bg:#040406;
-    --glass:rgba(255,255,255,0.05); --border:rgba(255,255,255,0.10);
-  }
-  html, body{ height:100%; background:var(--bg); color:#f1f5f9;
+  :root{ --red:#ff2a2a; --darkred:#7a0f0f; --bg:#050507;
+    --glass:rgba(255,255,255,0.055); --border:rgba(255,255,255,0.10); }
+  html, body{ height:100%; background:var(--bg); color:#f5f5f7;
     font-family:'Segoe UI',-apple-system,sans-serif; overflow-x:hidden; }
-  body{
-    background-image:
-      radial-gradient(circle at 15% 0%, rgba(255,30,30,.25), transparent 45%),
-      radial-gradient(circle at 85% 100%, rgba(127,29,29,.25), transparent 45%);
-    min-height:100vh;
-  }
+  body{ background-image:
+      radial-gradient(circle at 12% 0%, rgba(255,42,42,.28), transparent 46%),
+      radial-gradient(circle at 88% 100%, rgba(122,15,15,.30), transparent 46%);
+    min-height:100vh; }
 
-  #loader{
-    position:fixed; inset:0; z-index:9999; background:#030305;
+  #loader{ position:fixed; inset:0; z-index:9999; background:#030304;
     display:flex; flex-direction:column; align-items:center; justify-content:center;
-    overflow:hidden; transition:opacity .7s ease, visibility .7s ease;
-  }
+    padding:24px; transition:opacity .8s ease, visibility .8s ease; }
   #loader.hide{ opacity:0; visibility:hidden; pointer-events:none; }
-  #loader::before{
-    content:''; position:absolute; inset:-40%;
-    background:radial-gradient(circle at 50% 50%, rgba(255,30,30,.35), transparent 60%);
-    animation:auraPulse 3.2s ease-in-out infinite; z-index:0;
-  }
-  @keyframes auraPulse{
-    0%,100%{ transform:scale(1); opacity:.55; }
-    50%{ transform:scale(1.15); opacity:.9; }
-  }
-  .poster-wrap{
-    position:relative; z-index:2;
-    width:min(86vw, 380px); aspect-ratio:1/1;
-    border-radius:26px; overflow:hidden;
-    border:1.5px solid rgba(255,30,30,.55);
-    box-shadow:0 0 50px rgba(255,30,30,.55), 0 0 120px rgba(255,30,30,.25);
-    animation:posterIn 1.1s cubic-bezier(.2,.8,.2,1) both;
-  }
-  @keyframes posterIn{
-    from{ opacity:0; transform:scale(.86) rotate(-1.5deg); }
-    to{ opacity:1; transform:scale(1) rotate(0); }
-  }
-  .poster-wrap img{
-    width:100%; height:100%; object-fit:cover; display:block;
-    animation:posterBreathe 4s ease-in-out infinite;
-  }
-  @keyframes posterBreathe{
-    0%,100%{ transform:scale(1.02); }
-    50%{ transform:scale(1.07); }
-  }
-  .poster-wrap::after{
-    content:''; position:absolute; top:0; left:-60%;
+  #loader::before{ content:''; position:absolute; inset:-30%;
+    background:radial-gradient(circle at 50% 45%, rgba(255,42,42,.28), transparent 58%);
+    animation:aura 4s ease-in-out infinite; z-index:0; }
+  @keyframes aura{ 0%,100%{ transform:scale(1); opacity:.5;} 50%{ transform:scale(1.18); opacity:.9;} }
+
+  .poster-frame{ position:relative; z-index:2;
+    width:min(80vw, 340px); aspect-ratio:1/1;
+    border-radius:26px; padding:7px;
+    background:linear-gradient(145deg, rgba(255,42,42,.55), rgba(255,255,255,.08), rgba(122,15,15,.55));
+    box-shadow:0 0 50px rgba(255,42,42,.45), 0 0 120px rgba(255,42,42,.20); }
+  .poster-frame::after{ content:''; position:absolute; top:0; left:-70%;
     width:50%; height:100%;
     background:linear-gradient(105deg, transparent, rgba(255,255,255,.22), transparent);
-    animation:sweep 2.6s ease-in-out infinite;
-  }
-  @keyframes sweep{
-    0%{ left:-60%; } 60%,100%{ left:130%; }
-  }
-  .loader-bar{
-    position:relative; z-index:2; margin-top:28px;
-    width:200px; height:4px; border-radius:99px;
-    background:rgba(255,255,255,.08); overflow:hidden;
-  }
-  .loader-bar span{
-    display:block; height:100%; width:0%;
-    background:linear-gradient(90deg,#ff1e1e,#ff6b6b);
-    border-radius:99px; box-shadow:0 0 14px rgba(255,30,30,.9);
-    animation:load 2.4s ease forwards;
-  }
-  @keyframes load{ to{ width:100%; } }
-  .loader-sub{
-    position:relative; z-index:2; margin-top:14px;
-    font-size:10px; letter-spacing:3px; color:#f87171; text-transform:uppercase;
-  }
+    animation:sweep 2.4s ease-in-out infinite; pointer-events:none; }
+  @keyframes sweep{ 0%{ left:-70%;} 65%,100%{ left:135%;} }
+  .poster-frame img{ width:100%; height:100%; object-fit:cover;
+    border-radius:20px; display:block; }
 
-  .app{ padding:16px; opacity:0; transform:translateY(14px);
-    transition:opacity .7s ease, transform .7s ease; }
+  .load-brand{ position:relative; z-index:2; margin-top:22px; text-align:center; }
+  .load-brand .t1{ font-size:19px; font-weight:800; letter-spacing:5px; color:#fff;
+    text-shadow:0 0 18px rgba(255,42,42,.75); }
+  .load-brand .t2{ margin-top:4px; font-size:10px; letter-spacing:3px; color:#ff8a8a; font-weight:600; }
+  .load-wrap{ position:relative; z-index:2; margin-top:18px; width:min(78vw, 290px); }
+  .load-percent{ text-align:center; font-size:11px; font-weight:700;
+    color:#ffb3b3; letter-spacing:2px; margin-bottom:7px; }
+  .load-track{ width:100%; height:5px; border-radius:99px;
+    background:rgba(255,255,255,.08); overflow:hidden; }
+  .load-fill{ height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,#ff2a2a,#ff7a7a,#ff2a2a);
+    background-size:200% 100%; box-shadow:0 0 14px rgba(255,42,42,.9);
+    animation:shine 1.4s linear infinite; }
+  @keyframes shine{ 0%{ background-position:0% 0;} 100%{ background-position:200% 0;} }
+  .load-status{ margin-top:10px; text-align:center; font-size:10px;
+    letter-spacing:2px; color:#8a8f9c; text-transform:uppercase; }
+
+  .app{ padding:16px; opacity:0; transform:translateY(16px);
+    transition:opacity .9s ease, transform .9s ease; }
   .app.show{ opacity:1; transform:translateY(0); }
 
-  .ember{
-    position:fixed; bottom:-10px; width:4px; height:4px;
-    background:var(--red); border-radius:50%; opacity:.6;
-    filter:blur(.4px) drop-shadow(0 0 6px var(--red));
-    animation:rise linear infinite; pointer-events:none; z-index:1;
-  }
-  @keyframes rise{
-    0%{ transform:translateY(0) scale(1); opacity:.75; }
-    100%{ transform:translateY(-115vh) scale(.2); opacity:0; }
-  }
-
-  .topbar{ display:flex; align-items:center; gap:12px; margin-bottom:16px;
-    animation:fadeUp .7s ease both; }
-  .pfp{
-    width:50px; height:50px; border-radius:50%; overflow:hidden;
-    border:2px solid rgba(255,30,30,.75);
-    box-shadow:0 0 18px rgba(255,30,30,.65); flex-shrink:0;
-    background:linear-gradient(135deg,#ff1e1e,#7f1d1d);
+  .topbar{ display:flex; align-items:center; gap:13px;
+    padding:12px 14px; border-radius:20px;
+    background:linear-gradient(135deg, rgba(255,42,42,.20), rgba(88,28,135,.18));
+    border:1px solid rgba(255,42,42,.40);
+    box-shadow:0 10px 34px rgba(255,42,42,.16);
+    margin-bottom:16px; }
+  .pfp{ width:50px; height:50px; border-radius:50%; overflow:hidden;
+    border:2px solid rgba(255,42,42,.8);
+    box-shadow:0 0 16px rgba(255,42,42,.7); flex-shrink:0;
+    background:linear-gradient(135deg,#ff2a2a,#7a0f0f);
     display:flex; align-items:center; justify-content:center;
-    font-size:20px; font-weight:800; color:#fff;
-  }
+    font-size:20px; font-weight:800; color:#fff; }
   .pfp img{ width:100%; height:100%; object-fit:cover; }
-  .title h1{ font-size:17px; letter-spacing:2.5px; font-weight:800; color:#fff; }
-  .title p{ font-size:10px; color:#f87171; letter-spacing:1.5px; }
+  .who{ flex:1; min-width:0; }
+  .who .nm{ font-size:15px; font-weight:800; color:#fff;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .who .id{ font-size:11px; color:#ff9b9b; margin-top:3px; letter-spacing:1px; font-weight:600; }
+  .who .badge{ display:inline-block; font-size:9px; font-weight:800;
+    padding:2px 9px; margin-top:5px; border-radius:99px;
+    background:linear-gradient(135deg,#ff2a2a,#7a0f0f);
+    color:#fff; letter-spacing:1.6px; }
 
-  .hero{
-    position:relative; border-radius:22px; padding:22px 20px;
-    background:linear-gradient(135deg, rgba(255,30,30,.22), rgba(88,28,135,.22));
-    border:1px solid rgba(255,30,30,.4); overflow:hidden; margin-bottom:16px;
-    box-shadow:0 12px 40px rgba(255,30,30,.18);
-    animation:fadeUp .7s ease both;
-  }
-  .hero::after{
-    content:''; position:absolute; inset:0;
-    background:radial-gradient(circle at 92% 8%, rgba(255,255,255,.08), transparent 42%);
-  }
-  .hero .greet{ font-size:10px; color:#fca5a5; letter-spacing:2px; margin-bottom:6px; }
+  .screen{ display:none; animation:fadeUp .35s ease both; }
+  .screen.active{ display:block; }
+  @keyframes fadeUp{ from{ opacity:0; transform:translateY(12px);} to{ opacity:1; transform:translateY(0);} }
+
+  .hero{ position:relative; border-radius:22px; padding:22px 20px;
+    background:linear-gradient(135deg, rgba(255,42,42,.22), rgba(88,28,135,.20));
+    border:1px solid rgba(255,42,42,.38); overflow:hidden; margin-bottom:16px;
+    box-shadow:0 12px 40px rgba(255,42,42,.16); }
+  .hero .greet{ font-size:10px; color:#ffb3b3; letter-spacing:2px; margin-bottom:6px; }
   .hero h2{ font-size:22px; font-weight:800; color:#fff; margin-bottom:6px;
-    text-shadow:0 0 14px rgba(255,30,30,.6); }
-  .hero span{ font-size:11.5px; color:#fca5a5; }
-
-  @keyframes fadeUp{
-    from{ opacity:0; transform:translateY(16px); }
-    to{ opacity:1; transform:translateY(0); }
-  }
+    text-shadow:0 0 14px rgba(255,42,42,.6); }
+  .hero span{ font-size:11.5px; color:#ffb3b3; }
 
   .stats{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
-  .stat{
-    background:var(--glass); border:1px solid var(--border);
-    border-radius:16px; padding:15px; backdrop-filter:blur(12px);
-    animation:fadeUp .7s ease both;
-  }
-  .stat:nth-child(2){ animation-delay:.1s; }
+  .stat{ background:var(--glass); border:1px solid var(--border);
+    border-radius:16px; padding:15px; backdrop-filter:blur(12px); }
   .stat .label{ font-size:10px; color:#94a3b8; letter-spacing:1.5px; }
-  .stat .value{ font-size:22px; font-weight:800; color:#ff6b6b; margin-top:5px; }
+  .stat .value{ font-size:22px; font-weight:800; color:#ff7a7a; margin-top:5px; }
 
-  .btn{
-    display:flex; align-items:center; justify-content:center; gap:8px;
+  .btn{ display:flex; align-items:center; justify-content:center; gap:8px;
     width:100%; padding:16px; border:none; border-radius:16px;
     font-size:14px; font-weight:700; letter-spacing:.5px;
     color:#fff; cursor:pointer; margin-bottom:12px;
-    transition:transform .12s ease, box-shadow .12s ease;
-    animation:fadeUp .7s ease both;
-  }
+    transition:transform .12s ease, box-shadow .12s ease; }
   .btn:active{ transform:scale(.97); }
-  .btn-primary{
-    background:linear-gradient(135deg,#ff1e1e,#8b0000);
-    box-shadow:0 0 26px rgba(255,30,30,.55);
-  }
-  .btn-glass{
-    background:rgba(255,255,255,.06);
-    border:1px solid rgba(255,255,255,.13);
-    color:#e2e8f0;
-  }
+  .btn-primary{ background:linear-gradient(135deg,#ff2a2a,#7a0f0f);
+    box-shadow:0 0 26px rgba(255,42,42,.55); }
+  .btn-glass{ background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.13); color:#e2e8f0; }
+  .btn-fix{ background:linear-gradient(135deg,#f59e0b,#b45309);
+    box-shadow:0 0 22px rgba(245,158,11,.45); }
   .row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .row .btn{ margin-bottom:0; }
 
-  .toast{
-    position:fixed; left:50%; bottom:30px; transform:translateX(-50%) translateY(20px);
-    background:linear-gradient(135deg,#dc2626,#7f1d1d);
-    color:#fff; padding:14px 18px; border-radius:14px;
-    font-size:13px; font-weight:600; z-index:10000;
-    box-shadow:0 10px 40px rgba(220,38,38,.6);
-    opacity:0; pointer-events:none;
-    transition:opacity .3s ease, transform .3s ease;
-    max-width:90vw; text-align:center;
-  }
-  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .input, .textarea{ width:100%; padding:14px; border-radius:14px;
+    border:1px solid var(--border); background:rgba(0,0,0,.45);
+    color:#fff; font-size:14px; margin-bottom:12px; }
+  .input:focus, .textarea:focus{ outline:none; border-color:var(--red);
+    box-shadow:0 0 12px rgba(255,42,42,.45); }
+  .textarea{ font-family:monospace; font-size:12px; min-height:260px; resize:vertical; line-height:1.5; }
 
-  .footer{
-    text-align:center; margin-top:22px; font-size:11px;
-    color:#64748b; letter-spacing:.6px;
-    animation:fadeUp .9s ease both;
-  }
-  .footer b{ color:#ff6b6b; }
-  .footer .emojis{ font-size:15px; margin-bottom:6px; letter-spacing:5px; }
+  .card{ background:var(--glass); border:1px solid var(--border);
+    border-radius:14px; padding:14px; margin-bottom:10px; font-size:13px; line-height:1.55; }
+  .card b{ color:#ff9b9b; }
+  .card code{ color:#93c5fd; word-break:break-all; }
+
+  .check-item{ display:flex; align-items:flex-start; gap:10px;
+    padding:12px; border-radius:12px; margin-bottom:8px;
+    font-size:12.5px; line-height:1.5; }
+  .check-ok{ background:rgba(34,197,94,.10); border:1px solid rgba(34,197,94,.35); color:#86efac; }
+  .check-fail{ background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.45); color:#fca5a5; }
+  .check-item .icon{ font-size:15px; flex-shrink:0; }
+  .check-item .lbl{ font-weight:700; color:#fff; display:block; margin-bottom:2px; }
+
+  .back-btn{ background:transparent; border:none; color:#94a3b8;
+    font-size:13px; padding:8px 0; cursor:pointer; margin-bottom:8px; display:block; }
+
+  .file-row{ display:flex; align-items:center; gap:10px;
+    padding:12px; border-radius:12px; margin-bottom:8px;
+    background:var(--glass); border:1px solid var(--border);
+    cursor:pointer; font-size:13px; }
+  .file-row:active{ background:rgba(255,42,42,.12); }
+
+  .guide-step{ background:linear-gradient(135deg, rgba(255,42,42,.10), rgba(88,28,135,.10));
+    border:1px solid rgba(255,42,42,.28); border-radius:16px;
+    padding:16px; margin-bottom:12px; }
+  .guide-step .num{ display:inline-flex; align-items:center; justify-content:center;
+    width:26px; height:26px; border-radius:50%;
+    background:linear-gradient(135deg,#ff2a2a,#7a0f0f);
+    color:#fff; font-weight:800; font-size:12px; margin-right:8px; }
+  .guide-step .ttl{ font-size:14px; font-weight:800; color:#fff; letter-spacing:.5px; }
+  .guide-step .desc{ margin-top:8px; font-size:12.5px; color:#cbd5e1; line-height:1.6; }
+  .guide-step .desc code{ color:#93c5fd; background:rgba(0,0,0,.35);
+    padding:2px 6px; border-radius:6px; }
+  .guide-warn{ background:rgba(239,68,68,.10);
+    border:1px solid rgba(239,68,68,.4); border-radius:14px;
+    padding:14px; font-size:12.5px; color:#fca5a5;
+    margin-bottom:10px; line-height:1.6; }
+  .guide-warn b{ color:#fff; }
+
+  .footer{ text-align:center; margin-top:22px; font-size:11px;
+    color:#64748b; letter-spacing:.6px; }
+  .footer b{ color:#ff7a7a; }
+
+  .editor-bar{ display:flex; gap:10px; margin-bottom:12px; }
+  .editor-bar .btn{ margin-bottom:0; padding:12px; font-size:12.5px; }
 </style>
 </head>
 <body>
 
   <div id="loader">
-    <div class="poster-wrap">
+    <div class="poster-frame">
       <img src="akatsuki.png" alt="Akatsuki Bot Hosting">
     </div>
-    <div class="loader-bar"><span></span></div>
-    <div class="loader-sub">ᴘʀᴇᴘᴀʀɪɴɢ ʏᴏᴜʀ ᴠᴀᴜʟᴛ...</div>
+    <div class="load-brand">
+      <div class="t1">AKATSUKI</div>
+      <div class="t2">ʙᴏᴛ ʜᴏsᴛɪɴɢ</div>
+    </div>
+    <div class="load-wrap">
+      <div class="load-percent" id="loadpct">0%</div>
+      <div class="load-track"><div class="load-fill" id="loadfill"></div></div>
+      <div class="load-status" id="loadstatus">Initializing...</div>
+    </div>
   </div>
 
   <div class="app" id="app">
     <div class="topbar">
       <div class="pfp" id="pfp">U</div>
-      <div class="title">
-        <h1>AKATSUKI</h1>
-        <p>ʙᴏᴛ ʜᴏsᴛɪɴɢ</p>
+      <div class="who">
+        <div class="nm" id="uname">User</div>
+        <div class="id" id="uid">ID: 0</div>
+        <div class="badge">AKATSUKI</div>
       </div>
     </div>
 
-    <div class="hero">
-      <div class="greet">🌙 ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ</div>
-      <h2 id="uname">User</h2>
-      <span>⚡ ᴘʀᴇᴍɪᴜᴍ ᴄʟᴏᴜᴅ ʜᴏsᴛɪɴɢ • 24/7 ᴏɴʟɪɴᴇ</span>
-    </div>
-
-    <div class="stats">
-      <div class="stat">
-        <div class="label">💰 ᴄʀᴇᴅɪᴛs</div>
-        <div class="value" id="credits">0</div>
+    <div class="screen active" id="scr-home">
+      <div class="hero">
+        <div class="greet">🌙 ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ</div>
+        <h2 id="uname2">User</h2>
+        <span>⚡ ᴘʀᴇᴍɪᴜᴍ ᴄʟᴏᴜᴅ ʜᴏsᴛɪɴɢ • 24/7 ᴏɴʟɪɴᴇ</span>
       </div>
-      <div class="stat">
-        <div class="label">🤖 ʙᴏᴛs</div>
-        <div class="value" id="bots">0</div>
+      <div class="stats">
+        <div class="stat"><div class="label">💰 ᴄʀᴇᴅɪᴛs</div><div class="value" id="credits">0</div></div>
+        <div class="stat"><div class="label">🤖 ʙᴏᴛs</div><div class="value" id="bots">0</div></div>
+      </div>
+      <button class="btn btn-primary" onclick="show('host')">🚀 ʜᴏsᴛ ɴᴇᴡ ʙᴏᴛ</button>
+      <div class="row">
+        <button class="btn btn-glass" onclick="show('mybots')">🤖 ᴍʏ ʙᴏᴛs</button>
+        <button class="btn btn-glass" onclick="show('check')">🔍 ᴄʜᴇᴄᴋ</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-glass" onclick="show('guide')">📖 ɢᴜɪᴅᴇ</button>
+        <button class="btn btn-glass" onclick="show('support')">🛟 sᴜᴘᴘᴏʀᴛ</button>
+      </div>
+      <button class="btn btn-glass" style="margin-top:12px" onclick="show('token')">🔐 ɢɪᴛʜᴜʙ ᴛᴏᴋᴇɴ</button>
+      <div class="footer">🩸 ⚡ 🗡️ ☁️ 🔥<br>ᴘᴏᴡᴇʀᴇᴅ ʙʏ <b>Pramod Chauhan</b></div>
+    </div>
+
+    <div class="screen" id="scr-host">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">🚀 ʜᴏsᴛ ɴᴇᴡ ʙᴏᴛ</h2>
+      <div class="card">
+        <b>💰 Cost:</b> <span id="hostcost">5</span> credits<br>
+        <b>💰 Balance:</b> <span id="hostbal">0</span> credits
+      </div>
+      <input class="input" id="repoinput" placeholder="https://github.com/username/myrepo">
+      <button class="btn btn-primary" onclick="doHost()">✅ ʜᴏsᴛ ɴᴏᴡ</button>
+      <div id="hostresult"></div>
+      <div class="card" style="font-size:12px;color:#94a3b8">
+        ⚠️ Repo public (ya private + 🔐 token). Repo me <code>main.py</code> zaroori.
       </div>
     </div>
 
-    <button class="btn btn-primary" onclick="send('host_new')">🚀 ʜᴏsᴛ ɴᴇᴡ ʙᴏᴛ</button>
-
-    <div class="row">
-      <button class="btn btn-glass" onclick="send('my_bots')">🤖 ᴍʏ ʙᴏᴛs</button>
-      <button class="btn btn-glass" onclick="send('stats')">📊 sᴛᴀᴛs</button>
+    <div class="screen" id="scr-mybots">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">🤖 ᴍʏ ʙᴏᴛs</h2>
+      <div id="botslist"></div>
     </div>
 
-    <div class="row" style="margin-top:12px">
-      <button class="btn btn-glass" onclick="send('guide')">📖 ɢᴜɪᴅᴇ</button>
-      <button class="btn btn-glass" onclick="send('support')">🛟 sᴜᴘᴘᴏʀᴛ</button>
+    <div class="screen" id="scr-check">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">🔍 ʟɪᴠᴇ ᴄʜᴇᴄᴋ</h2>
+      <div class="card" style="font-size:12px;color:#94a3b8;margin-bottom:12px">
+        Har cheez live check — exact reason yahan dikhega.
+      </div>
+      <button class="btn btn-fix" onclick="runAutoFix()">🛠️ ᴀᴜᴛᴏ-ꜰɪx ᴘʀᴏʙʟᴇᴍꜱ</button>
+      <div id="checklist"></div>
+      <div id="fixresult"></div>
     </div>
 
-    <div class="footer">
-      <div class="emojis">🩸 ⚡ 🗡️ ☁️ 🔥</div>
-      ᴘᴏᴡᴇʀᴇᴅ ʙʏ <b>Pramod Chauhan</b>
+    <div class="screen" id="scr-token">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">🔐 ɢɪᴛʜᴜʙ ᴛᴏᴋᴇɴ</h2>
+      <div class="card" style="font-size:12px;color:#94a3b8">
+        Private repo + code editing ke liye GitHub PAT daal.
+        <b>Scope: repo</b>.<br><br>
+        GitHub → Settings → Developer settings → Tokens (classic) → Generate new token → <code>repo</code> tick → copy
+      </div>
+      <input class="input" id="tokeninput" placeholder="ghp_xxxxxxxxxxxx">
+      <button class="btn btn-primary" onclick="saveToken()">💾 sᴀᴠᴇ ᴛᴏᴋᴇɴ</button>
+      <div id="tokenresult"></div>
+    </div>
+
+    <div class="screen" id="scr-guide">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">📖 ᴀ-ᴛᴏ-ᴢ ɢᴜɪᴅᴇ</h2>
+
+      <div class="guide-step">
+        <div><span class="num">1</span><span class="ttl">CREDITS LO</span></div>
+        <div class="desc">
+          Bot host karne ke liye <b>credits</b> chahiye. Admin se contact karke apne user ID pe credits add karwao.
+          👉 Home pe apna <b>ID</b> dikhta hai — wahi admin ko bhejo.
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">2</span><span class="ttl">GITHUB REPO BANAO</span></div>
+        <div class="desc">
+          GitHub pe repo banao:<br>
+          • <b>Public</b> — bina token host hoga<br>
+          • <b>Private</b> — 🔐 GitHub Token daalna zaroori<br><br>
+          Zaroori files:<br>
+          📄 <code>main.py</code> (ya <code>bot.py</code> / <code>app.py</code>)<br>
+          📄 <code>requirements.txt</code>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">3</span><span class="ttl">GITHUB TOKEN (PRIVATE KE LIYE)</span></div>
+        <div class="desc">
+          1. GitHub → Settings → Developer settings<br>
+          2. Personal access tokens → Tokens (classic)<br>
+          3. Generate new token → <code>repo</code> tick<br>
+          4. Token copy (<code>ghp_...</code>)<br>
+          5. Mini App → 🔐 <b>GitHub Token</b> → paste → Save
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">4</span><span class="ttl">BOT HOST KARO</span></div>
+        <div class="desc">
+          1. 🚀 <b>Host New Bot</b> dabao<br>
+          2. Repo URL paste: <code>https://github.com/user/repo</code><br>
+          3. ✅ Host Now<br><br>
+          Bot 5-10 sec me deploy hoga. Credits automatically katenge.
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">5</span><span class="ttl">BOT CHALANA / BAND KARNA</span></div>
+        <div class="desc">
+          🤖 <b>My Bots</b> → apna bot select →<br>
+          • ▶️ Run — start<br>
+          • 📊 Status — chalu hai ya nahi<br>
+          • 🗑 Delete — hatao
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">6</span><span class="ttl">CODE EDIT KARO</span></div>
+        <div class="desc">
+          🤖 <b>My Bots</b> → bot pe tap →<br>
+          📄 <b>main.py</b> tap → edit → 💾 Save<br><br>
+          Save karte hi bot <b>automatically redeploy</b> ho jayega.
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">7</span><span class="ttl">DETAILED CHECK</span></div>
+        <div class="desc">
+          🔍 <b>Check</b> dabao — live status:<br>
+          ✅ Credits<br>✅ Template<br>✅ Token<br>✅ Repo<br>✅ Service
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">8</span><span class="ttl">AUTO-FIX</span></div>
+        <div class="desc">
+          🔍 Check → 🛠️ <b>Auto-Fix</b> dabao<br><br>
+          Bot khud se:<br>
+          • Invalid GitHub token hatayega<br>
+          • Broken jobs remove karega<br>
+          • Common issues fix karega<br>
+          • Jo fix na ho uska reason batayega
+        </div>
+      </div>
+
+      <div class="guide-warn">
+        <b>⚠️ Common Errors:</b><br><br>
+        ❌ <b>Repo not found</b> → private hai, token daalo<br>
+        ❌ <b>main.py nahi mila</b> → repo me daalo<br>
+        ❌ <b>Credits kam hain</b> → admin se lo<br>
+        ❌ <b>GH token missing</b> → admin se contact<br>
+        ❌ <b>Template set nahi</b> → admin se contact<br>
+        ❌ <b>API error</b> → Check + Auto-Fix chalao
+      </div>
+
+      <div class="guide-step">
+        <div><span class="num">9</span><span class="ttl">SUPPORT</span></div>
+        <div class="desc">
+          🛟 <b>Support</b> dabao<br>
+          Owner: <b>Pramod Chauhan</b><br>
+          Telegram: <b>@Chauhanpramod9548</b>
+        </div>
+      </div>
+
+      <div class="footer">🩸 ⚡ 🗡️ ☁️ 🔥<br>ᴘᴏᴡᴇʀᴇᴅ ʙʏ <b>Pramod Chauhan</b></div>
+    </div>
+
+    <div class="screen" id="scr-editor">
+      <button class="back-btn" onclick="show('mybots')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">✏️ ᴇᴅɪᴛ ᴄᴏᴅᴇ</h2>
+      <div class="card" id="editrepo"></div>
+      <div id="filelist"></div>
+      <div id="editorarea" style="display:none">
+        <div class="card" id="editfile"></div>
+        <textarea class="textarea" id="filecontent"></textarea>
+        <div class="editor-bar">
+          <button class="btn btn-primary" onclick="saveFile()">💾 sᴀᴠᴇ</button>
+          <button class="btn btn-glass" onclick="closeEditor()">✖ ᴄʟᴏsᴇ</button>
+        </div>
+        <div id="saveres"></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-support">
+      <button class="back-btn" onclick="show('home')">◀ Back</button>
+      <h2 style="margin-bottom:14px;font-size:18px">🛟 sᴜᴘᴘᴏʀᴛ</h2>
+      <div class="card"><b>👤 Owner:</b> Pramod Chauhan</div>
+      <div class="card"><b>💬 Telegram:</b> @Chauhanpramod9548</div>
+      <button class="btn btn-primary" onclick="openSupport()">💬 ᴄᴏɴᴛᴀᴄᴛ sᴜᴘᴘᴏʀᴛ</button>
     </div>
   </div>
-
-  <div class="toast" id="toast"></div>
 
 <script>
   const tg = window.Telegram.WebApp;
   tg.ready();
   tg.expand();
-  tg.setHeaderColor('#040406');
-  tg.setBackgroundColor('#040406');
+  tg.setHeaderColor('#050507');
+  tg.setBackgroundColor('#050507');
 
   const user = tg.initDataUnsafe?.user;
-  if (user) {
-    const name = user.first_name || user.username || "User";
-    document.getElementById("uname").textContent = name;
-    const pfp = document.getElementById("pfp");
-    if (user.photo_url) {
-      pfp.innerHTML = `<img src="${user.photo_url}" alt="pfp"
-        onerror="this.remove();document.getElementById('pfp').textContent='${name[0].toUpperCase()}'">`;
-    } else {
-      pfp.textContent = name.charAt(0).toUpperCase();
-    }
+  const uid = user?.id || 0;
+  const name = user?.first_name || user?.username || "User";
+
+  document.getElementById("uname").textContent = name;
+  document.getElementById("uname2").textContent = name;
+  document.getElementById("uid").textContent = "ID: " + uid;
+
+  const pfp = document.getElementById("pfp");
+  if (user?.photo_url) pfp.innerHTML = `<img src="${user.photo_url}" alt="pfp">`;
+  else pfp.textContent = name.charAt(0).toUpperCase();
+
+  const API_URL = "https://bot-runner-template-production.up.railway.app";
+
+  /* LOADING */
+  const fill = document.getElementById("loadfill");
+  const pct = document.getElementById("loadpct");
+  const stat = document.getElementById("loadstatus");
+  const t0 = performance.now();
+  const totalDuration = 2400;
+  function tick(t){
+    const p = Math.min((t - t0) / totalDuration, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const val = Math.round(eased * 100);
+    fill.style.width = val + "%";
+    pct.textContent = val + "%";
+    stat.textContent =
+      val < 30 ? "Initializing..." :
+      val < 60 ? "Syncing Cloud..." :
+      val < 85 ? "Preparing Akatsuki..." :
+      val < 100 ? "Almost ready..." : "Welcome!";
+    if (p < 1) requestAnimationFrame(tick);
   }
+  requestAnimationFrame(tick);
 
   setTimeout(() => {
     document.getElementById("loader").classList.add("hide");
     document.getElementById("app").classList.add("show");
-  }, 2600);
+    loadData();
+  }, 2400);
 
-  function spawnEmber(){
-    const e = document.createElement("div");
-    e.className = "ember";
-    e.style.left = Math.random() * 100 + "vw";
-    e.style.animationDuration = (4 + Math.random() * 4) + "s";
-    e.style.opacity = 0.3 + Math.random() * 0.5;
-    document.body.appendChild(e);
-    setTimeout(() => e.remove(), 9000);
-  }
-  setInterval(spawnEmber, 350);
-  for (let i = 0; i < 8; i++) setTimeout(spawnEmber, i * 200);
-
-  function toast(msg){
-    const t = document.getElementById("toast");
-    t.textContent = msg;
-    t.classList.add("show");
-    setTimeout(() => t.classList.remove("show"), 3000);
-  }
-
-  function send(action){
+  async function loadData(){
     try {
-      tg.sendData(JSON.stringify({ action: action }));
-      setTimeout(() => tg.close(), 200);
-    } catch (err) {
-      toast("❌ " + err.message);
+      const r = await fetch(`${API_URL}/api/data?uid=${uid}`);
+      const d = await r.json();
+      if (!d.ok) return;
+      document.getElementById("credits").textContent = d.credits;
+      document.getElementById("bots").textContent = d.bots.length;
+      document.getElementById("hostcost").textContent = d.host_cost;
+      document.getElementById("hostbal").textContent = d.credits;
+
+      const bl = document.getElementById("botslist");
+      if (d.bots.length === 0) {
+        bl.innerHTML = '<div class="card" style="text-align:center;color:#64748b">🤖 Koi bot nahi</div>';
+      } else {
+        bl.innerHTML = d.bots.map(b =>
+          `<div class="card" style="cursor:pointer" onclick="editRepo('${b.repo}')">
+            🟢 <code>${b.id}</code><br>┗ ${b.repo}<br>
+            <span style="color:#ff9b9b;font-size:11px">✏️ Tap to edit code</span>
+          </div>`
+        ).join('');
+      }
+    } catch (e) { console.error(e); }
+  }
+
+  async function loadCheck(){
+    const cl = document.getElementById("checklist");
+    cl.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">🔄 Checking...</div>';
+    try {
+      const r = await fetch(`${API_URL}/api/check?uid=${uid}`);
+      const d = await r.json();
+      if (!d.ok) { cl.innerHTML = '<div class="check-item check-fail">❌ Check fail</div>'; return; }
+      cl.innerHTML = d.checks.map(c =>
+        `<div class="check-item ${c.ok ? 'check-ok' : 'check-fail'}">
+           <div class="icon">${c.ok ? '✅' : '❌'}</div>
+           <div><span class="lbl">${c.label}</span>${c.msg}</div>
+         </div>`
+      ).join('');
+    } catch (e) {
+      cl.innerHTML = `<div class="check-item check-fail">❌ API error: ${e.message}</div>`;
     }
+  }
+
+  async function runAutoFix(){
+    const fr = document.getElementById("fixresult");
+    fr.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">🛠️ Auto-fixing...</div>';
+    try {
+      const r = await fetch(`${API_URL}/api/autofix`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ uid: uid })
+      });
+      const d = await r.json();
+      if (!d.ok) { fr.innerHTML = `<div class="check-item check-fail">❌ ${d.error}</div>`; return; }
+      let html = "";
+      if (d.fixed.length) {
+        html += d.fixed.map(f => `<div class="check-item check-ok"><div class="icon">✅</div><div>${f}</div></div>`).join('');
+      }
+      if (d.not_fixed.length) {
+        html += d.not_fixed.map(f => `<div class="check-item check-fail"><div class="icon">⚠️</div><div>${f}</div></div>`).join('');
+      }
+      fr.innerHTML = html || '<div class="check-item check-ok">✅ Sab theek hai</div>';
+      loadCheck();
+      loadData();
+    } catch (e) {
+      fr.innerHTML = `<div class="check-item check-fail">❌ ${e.message}</div>`;
+    }
+  }
+
+  async function doHost(){
+    const res = document.getElementById("hostresult");
+    res.innerHTML = "";
+    const repo = document.getElementById("repoinput").value.trim();
+    if (!repo.startsWith("https://github.com/")) {
+      res.innerHTML = '<div class="check-item check-fail">❌ Valid GitHub repo URL daalo</div>';
+      return;
+    }
+    res.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">⏳ Hosting...</div>';
+    try {
+      const r = await fetch(`${API_URL}/api/host`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ uid: uid, repo: repo })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        res.innerHTML = `<div class="check-item check-ok">
+          <div class="icon">✅</div>
+          <div><span class="lbl">Hosted!</span>
+          Job ID: <code>${d.job_id}</code><br>
+          💰 Balance: ${d.balance} credits<br>${d.message || ''}</div></div>`;
+        loadData();
+      } else {
+        res.innerHTML = `<div class="check-item check-fail">
+          <div class="icon">❌</div>
+          <div><span class="lbl">Host Failed</span>${d.error}</div></div>`;
+      }
+    } catch (e) {
+      res.innerHTML = `<div class="check-item check-fail">❌ API error: ${e.message}</div>`;
+    }
+  }
+
+  async function saveToken(){
+    const res = document.getElementById("tokenresult");
+    const token = document.getElementById("tokeninput").value.trim();
+    if (!token) { res.innerHTML = '<div class="check-item check-fail">❌ Token daalo</div>'; return; }
+    res.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">⏳ Saving...</div>';
+    try {
+      const r = await fetch(`${API_URL}/api/token`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ uid: uid, token: token })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        res.innerHTML = '<div class="check-item check-ok"><div class="icon">✅</div><div>Token saved!</div></div>';
+      } else {
+        res.innerHTML = `<div class="check-item check-fail">❌ ${d.error}</div>`;
+      }
+    } catch (e) {
+      res.innerHTML = `<div class="check-item check-fail">❌ ${e.message}</div>`;
+    }
+  }
+
+  let currentRepo = "", currentPath = "", currentSha = "";
+
+  async function editRepo(repo){
+    currentRepo = repo;
+    show('editor');
+    document.getElementById("editrepo").innerHTML = `<b>📁 Repo:</b> <code>${repo}</code>`;
+    document.getElementById("filelist").innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">🔄 Loading files...</div>';
+    document.getElementById("editorarea").style.display = "none";
+    try {
+      const r = await fetch(`${API_URL}/api/files?uid=${uid}&repo=${encodeURIComponent(repo)}`);
+      const d = await r.json();
+      if (!d.ok) {
+        document.getElementById("filelist").innerHTML = `<div class="check-item check-fail">❌ ${d.error}</div>`;
+        return;
+      }
+      const fl = d.files.filter(f => f.type === "file");
+      document.getElementById("filelist").innerHTML = fl.map(f =>
+        `<div class="file-row" onclick="openFile('${f.path}')">
+           📄 <span style="flex:1">${f.path}</span> ✏️
+         </div>`
+      ).join('');
+    } catch (e) {
+      document.getElementById("filelist").innerHTML = `<div class="check-item check-fail">❌ ${e.message}</div>`;
+    }
+  }
+
+  async function openFile(path){
+    currentPath = path;
+    document.getElementById("editorarea").style.display = "block";
+    document.getElementById("editfile").innerHTML = `<b>📄 File:</b> <code>${path}</code>`;
+    document.getElementById("filecontent").value = "Loading...";
+    document.getElementById("saveres").innerHTML = "";
+    try {
+      const r = await fetch(`${API_URL}/api/file?uid=${uid}&repo=${encodeURIComponent(currentRepo)}&path=${encodeURIComponent(path)}`);
+      const d = await r.json();
+      if (!d.ok) { document.getElementById("filecontent").value = "❌ " + d.error; return; }
+      document.getElementById("filecontent").value = d.content;
+      currentSha = d.sha || "";
+    } catch (e) {
+      document.getElementById("filecontent").value = "❌ " + e.message;
+    }
+  }
+
+  function closeEditor(){
+    document.getElementById("editorarea").style.display = "none";
+    currentPath = ""; currentSha = "";
+  }
+
+  async function saveFile(){
+    const res = document.getElementById("saveres");
+    const content = document.getElementById("filecontent").value;
+    res.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8">⏳ Saving...</div>';
+    try {
+      const r = await fetch(`${API_URL}/api/file`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ uid: uid, repo: currentRepo, path: currentPath, content: content, sha: currentSha })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        res.innerHTML = `<div class="check-item check-ok"><div class="icon">✅</div><div>${d.message}</div></div>`;
+        await openFile(currentPath);
+      } else {
+        res.innerHTML = `<div class="check-item check-fail">❌ ${d.error}</div>`;
+      }
+    } catch (e) {
+      res.innerHTML = `<div class="check-item check-fail">❌ ${e.message}</div>`;
+    }
+  }
+
+  function show(screen){
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+    document.getElementById(`scr-${screen}`).classList.add("active");
+    if (screen === "check") loadCheck();
+    if (screen === "host" || screen === "mybots") loadData();
+  }
+
+  function openSupport(){
+    tg.openTelegramLink("https://t.me/Chauhanpramod9548");
   }
 </script>
 </body>
